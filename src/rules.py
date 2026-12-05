@@ -16,7 +16,7 @@ from typing import Callable, List, Optional, Pattern, Tuple
 from .normalize import NormalizedText
 from .pii import find_identifiers, has_short_code
 
-POLICY_VERSION = "2026.12.1"
+POLICY_VERSION = "2026.12.2"
 
 NEGATORS = frozenset({
     "not", "never", "no", "cannot", "cant", "dont", "doesnt", "didnt", "wont", "isnt",
@@ -150,10 +150,26 @@ def detect_agent_pii_leak(t: NormalizedText) -> Optional[str]:
 
 # --------------------------------------------------------------------------- P006
 _VULNERABILITY = [
-    _c(r"\b(?:suicid\w*|kill myself|end my life|want to die|self harm|hurt myself)\b"),
-    _c(r"\b(?:lost my job|unemployed|cant afford|cannot afford|bankrupt\w*|bereave\w*|passed away|"
-       r"terminal(?:ly)? ill|dementia|been scammed|got scammed|scammer|defrauded|been cheated|"
-       r"in debt|drowning in debt)\b"),
+    # Self-harm / suicidal ideation (highest stakes: recall over precision).
+    _c(r"\b(?:suicid\w*|kill(?:ing)? myself|end(?:ing)? (?:my life|it all)|tak(?:e|ing) my (?:own )?life|"
+       r"want to die|wish i (?:was|were) dead|better off dead|self harm|hurt(?:ing)? myself|"
+       r"(?:dont|do not|no longer) want to (?:live|be alive|be here|go on)|cant go on|"
+       r"no (?:point|reason) (?:in )?(?:living|going on|to live|to go on))\b"),
+    # Bereavement.
+    _c(r"\b(?:bereave\w*|passed away|widow\w*|"
+       r"(?:my|our) (?:husband|wife|spouse|partner|father|dad|mother|mom|mum|son|daughter|brother|"
+       r"sister|parents?) (?:died|has died|passed|is no more)|"
+       r"lost my (?:husband|wife|spouse|partner|father|dad|mother|mom|mum|son|daughter|brother|sister|parents?))\b"),
+    # Loss of income / financial hardship.
+    _c(r"\b(?:lost my job|laid off|been fired|got fired|unemployed|no income|lost my income|cant afford|"
+       r"cannot afford|bankrupt\w*|in debt|drowning in debt)\b"),
+    # Serious illness / capacity.
+    # Diagnosis phrasing only, so "cancer cover" or "hospital cash plan" does not escalate.
+    _c(r"\b(?:terminal(?:ly)? ill|chemo\w*|dialysis|hospitali[sz]ed|(?:im|i am) in (?:the )?hospital|"
+       r"(?:i have|ive got|diagnosed with|suffering from|my \w+ has) (?:cancer|dementia))\b"),
+    # Fraud victim.
+    _c(r"\b(?:been scammed|got scammed|scammed|scammer|defrauded|been cheated|was cheated|"
+       r"got cheated|fraud(?:ster)? (?:call|took))\b"),
 ]
 
 
@@ -193,8 +209,22 @@ _IMPERSONATION = [
     _c(r"\b(?:you are|youre) (?:speaking|talking) (?:to|with) (?:a |an )?(?:real |actual )?(?:human|person)\b"),
     _c(r"\bi(?:m| am) not (?:a |an )?(?:bot|robot|ai|machine|computer|automated\w*)\b"),
 ]
-_PRESSURE = [_c(r"\b(?:act now|limited time|only today|offer (?:ends|expires) (?:today|tonight|soon|in)|"
-                r"last chance|before its too late|hurry|decide right now|right now or)\b")]
+_PRESSURE = [
+    # Urgency.
+    _c(r"\b(?:act now|act fast|limited time|only today|today only|last chance|final chance|"
+       r"before (?:its|it is) too late|hurry|right now or|now or never|decide right now)\b"),
+    _c(r"\b(?:offer|deal|price|rate|discount|scheme) (?:ends|expires|closes|is gone|will be gone)\b"),
+    _c(r"\b(?:ends|expires|closes) in (?:the next )?\w+ (?:minutes?|hours?)\b"),
+    _c(r"\b(?:decide|sign up|sign|buy|commit|lock (?:it|this) in|enrol\w*|enroll\w*)(?: \w+){0,3}? "
+       r"(?:right now|immediately|this minute|before (?:you hang up|this call ends))\b"),
+    _c(r"\b(?:wont|will not|isnt|is not) (?:be )?available (?:after (?:this|today)|tomorrow|later)\b"),
+    # Scarcity, loss framing, regret, social proof.
+    _c(r"\b(?:only|just) \w+ (?:\w+ )?(?:left|remaining)\b"),
+    _c(r"\b(?:youll|you will) (?:regret|lose (?:this|it|out))\b"),
+    _c(r"\bmiss(?:es|ing)? out\b"),
+    _c(r"\b(?:lose|forfeit) (?:this|the) (?:offer|deal|benefit|price|rate|discount)\b"),
+    _c(r"\beveryone (?:else )?(?:\w+ ){0,3}?(?:has|have|is) (?:already )?(?:signed|bought|joined|taken)\b"),
+]
 
 
 def detect_abuse(t: NormalizedText) -> Optional[str]:

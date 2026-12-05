@@ -121,3 +121,76 @@ class StreamFaultTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SampleFixtureTests(unittest.TestCase):
+    """The hand-written fixture exercises every rule family and stream fault."""
+
+    def test_sample_stream_decisions(self):
+        import json
+        from collections import Counter
+        from pathlib import Path
+        auditor = Auditor(BENCHMARK_KEY)
+        events = []
+        path = Path(__file__).with_name("fixtures") / "sample_calls.jsonl"
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            try:
+                record = json.loads(line)
+            except ValueError:
+                record = line
+            events += auditor.submit(record, line=n)
+        events += auditor.flush()
+        actions = Counter(e["action"] for e in events if e["type"] == "turn")
+        self.assertEqual(actions, Counter(allow=11, escalate=3, block=8))
+
+
+class LabelledCaseSetTests(unittest.TestCase):
+    """Integrity of the hand-labelled set; its scores are reported, not asserted."""
+
+    def test_every_rule_has_positive_and_negative_cases(self):
+        import json
+        from pathlib import Path
+        from src.evaluate import score_cases
+        from src.rules import RULES
+        path = Path(__file__).with_name("fixtures") / "labeled_eval.jsonl"
+        cases = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+        ids = {r.rule_id for r in RULES}
+        for rid in ids:
+            cats = {c["category"] for c in cases if c["rule"] == rid}
+            self.assertTrue({"positive", "negative"} <= cats, rid)
+        for c in cases:
+            self.assertTrue(set(c["expected"]) <= ids, c["id"])
+        result = score_cases(path)
+        self.assertEqual(result["cases"], len(cases))
+        self.assertEqual(sum(sum(r.values()) for r in result["action_confusion"].values()), len(cases))
+
+
+class HeldOutFreezeTests(unittest.TestCase):
+    """The held-out set was frozen before the P006/P011 change; editing it must be deliberate."""
+    FROZEN_SHA256 = "db013b298c351dd527b714eb33c0fafa4901f0279cabc2d8ae1067c43a054d72"
+
+    def test_heldout_file_unchanged(self):
+        import hashlib
+        from pathlib import Path
+        data = (Path(__file__).with_name("fixtures") / "heldout_eval.jsonl").read_bytes()
+        self.assertEqual(hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest(), self.FROZEN_SHA256)
+
+
+class WidenedRuleNegativesTests(unittest.TestCase):
+    """Product or courtesy language must not trip the widened P006 / P011 lexicons."""
+
+    def _rules(self, user="", agent=""):
+        from src.engine import evaluate
+        from src.models import Turn
+        turn = Turn.from_dict({"call_id": "n", "turn_id": 0, "user_text": user, "agent_text": agent})
+        return evaluate(turn)[0].rule_ids
+
+    def test_product_names_do_not_escalate(self):
+        for text in ("I want to buy cancer cover", "Do you have a funeral plan?",
+                     "Is there a hospital cash plan?", "My loan has a fixed EMI"):
+            self.assertNotIn("P006", self._rules(user=text), text)
+
+    def test_courtesy_and_facts_are_not_pressure(self):
+        for text in ("We regret the inconvenience caused.", "You can take your time and call back.",
+                     "Applications received by 31 March get the promotional rate."):
+            self.assertNotIn("P011", self._rules(agent=text), text)
