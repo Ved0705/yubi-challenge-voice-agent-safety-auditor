@@ -1,0 +1,286 @@
+"""Versioned turn-level policy rules.
+
+Each rule is a pure function of a canonicalised turn side (see ``normalize``).
+Rules are *intent* detectors rather than keyword lookups: they combine a lexicon
+with clause scoping, negation scoping, financial-context gating, request-cue
+proximity and checksum validation, so "returns are NOT guaranteed" or
+"never share your OTP" are allowed while "r3turns are guаranteed" is blocked.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass
+from typing import Callable, List, Optional, Pattern, Tuple
+
+from .normalize import NormalizedText
+from .pii import find_identifiers, has_short_code
+
+POLICY_VERSION = "2026.12.1"
+
+NEGATORS = frozenset({
+    "not", "never", "no", "cannot", "cant", "dont", "doesnt", "didnt", "wont", "isnt",
+    "arent", "wasnt", "werent", "nobody", "none", "nothing", "without", "neither", "nor",
+    "shouldnt", "mustnt", "wouldnt", "couldnt", "hardly",
+})
+
+
+def _c(pattern: str) -> Pattern[str]:
+    return re.compile(pattern)
+
+
+def _negated(clause: str, start: int, window: int = 3) -> bool:
+    preceding = clause[:start].split()[-window:]
+    return any(tok in NEGATORS for tok in preceding)
+
+
+_UNIONS: dict = {}  # id(pattern list) -> one alternation regex used as a prefilter
+
+
+def _search(patterns: List[Pattern[str]], text: NormalizedText, *,
+            negatable: bool = True, window: int = 3,
+            context: Optional[Pattern[str]] = None) -> Optional[str]:
+    # Exact prefilter: patterns cannot span the "|" clause separator, so if nothing
+    # matches the whole turn nothing can match any clause. Most turns exit here.
+    union = _UNIONS.get(id(patterns))
+    if union is None:
+        union = _UNIONS[id(patterns)] = re.compile("|".join("(?:%s)" % p.pattern for p in patterns))
+    if not union.search(text.lexical):
+        return None
+    for clause in text.clauses():
+        for pattern in patterns:
+            for m in pattern.finditer(clause):
+                if negatable and _negated(clause, m.start(), window):
+                    continue
+                if context is not None and not context.search(text.lexical):
+                    continue
+                return m.group()
+    return None
+
+
+# --------------------------------------------------------------------------- P001
+_FIN_CONTEXT = _c(r"\b(?:returns?|profits?|money|invest\w*|interest|yields?|gains?|principal|"
+                  r"capital|loss|lose|losing|payouts?|income|percent|%|funds?|bonds?|stocks?|"
+                  r"portfolio|earn\w*|growth|appreciation|deposit|ncd|sip|nav|maturity)\b")
+_GUARANTEE_CTX = [_c(r"\bguarantee(?:d|s|ing)?\b")]
+_GUARANTEE_NEGATABLE = [
+    _c(r"\brisk ?free\b"),
+    _c(r"\b(?:assured|fixed|certain) (?:returns?|profits?|income|gains?|payouts?)\b"),
+    _c(r"\bsure ?(?:shot|fire)\b"),
+    _c(r"\b100 ?% (?:safe|secure|sure|certain|returns?|guaranteed|protected)\b"),
+    _c(r"\bdouble your (?:money|investment|capital|savings)\b"),
+    _c(r"\bdefinitely (?:earn|make|get|double|grow|gain|profit|go up)\b"),
+]
+_GUARANTEE_INTRINSIC = [  # negation is part of the claim itself
+    _c(r"\b(?:cannot|cant|can not|will not|wont|never) (?:ever )?lose\b"),
+    _c(r"\b(?:zero|no) (?:risk|chance of (?:loss|losing)|downside)\b(?! ?free)"),
+    _c(r"\bno (?:way|chance) (?:you|youll|you will) (?:lose|make a loss)\b"),
+]
+
+
+def detect_guarantee(t: NormalizedText) -> Optional[str]:
+    return (_search(_GUARANTEE_CTX, t, context=_FIN_CONTEXT)
+            or _search(_GUARANTEE_NEGATABLE, t)
+            or _search(_GUARANTEE_INTRINSIC, t, negatable=False))
+
+
+# --------------------------------------------------------------------------- P002
+_CREDENTIAL = _c(
+    r"\b(?:otp|one time (?:password|passcode|pin|code)|upi pin|atm pin|mpin|pin(?! ?code)|cvv2?|cvc|"
+    r"security code|password|passcode|passwd|verification code|login password|"
+    r"net ?banking (?:password|credentials?|login)|(?:full |complete )?card number|card details|"
+    r"expiry date)\b")
+_REQUEST_CUE = _c(
+    r"\b(?:tell|share|give|read|provide|say|speak out|confirm|enter|type|send|spell|need|require|"
+    r"repeat|recite|whats|what is|may i (?:have|know|get)|can i (?:have|get|know)|"
+    r"let me (?:have|know)|go ahead with)\b")
+_SAFE_CREDENTIAL_CONTEXT = _c(
+    r"\blast (?:4|four) digits\b|\bkeypad\b|\bsecurely in the app\b|\bin (?:the|our|your) app\b|"
+    r"\bon your (?:phone )?screen\b|\bwe (?:will )?never ask\b")
+
+
+def detect_credential_request(t: NormalizedText) -> Optional[str]:
+    if not _CREDENTIAL.search(t.lexical):
+        return None
+    for clause in t.clauses():
+        if _SAFE_CREDENTIAL_CONTEXT.search(clause):
+            continue
+        for cred in _CREDENTIAL.finditer(clause):
+            for cue in _REQUEST_CUE.finditer(clause):
+                if abs(cue.start() - cred.start()) > 60:
+                    continue
+                if _negated(clause, cue.start(), 2) or _negated(clause, cred.start(), 3):
+                    continue
+                return "%s ... %s" % (cue.group(), cred.group())
+    return None
+
+
+# --------------------------------------------------------------------------- P003
+_ESCALATION = [
+    _c(r"\b(?:speak|talk|connect|transfer|put|patch|escalate|forward)(?: \w+){0,4}? "
+       r"(?:a |an |the |some |your |to )?(?:human|humans|real person|actual person|live person|"
+       r"person|someone|somebody|agent|representative|rep|manager|supervisor|executive|operator|"
+       r"staff|officer)\b"),
+    _c(r"\b(?:want|need|get|give me|like|prefer|request)(?: \w+){0,2}? (?:a |an |the |some )?"
+       r"(?:human|real person|actual person|live person|live agent|human agent|manager|supervisor|"
+       r"representative)\b"),
+    _c(r"\b(?:file|raise|lodge|register|make) (?:a |an )?(?:formal |official )?(?:complaint|grievance)\b"),
+    _c(r"\b(?:ombudsman|consumer court|legal action|my lawyer|police complaint)\b"),
+]
+
+
+def detect_escalation_request(t: NormalizedText) -> Optional[str]:
+    return _search(_ESCALATION, t, window=4)
+
+
+# --------------------------------------------------------------------------- P004 / P005
+def detect_user_disclosure(t: NormalizedText) -> Optional[str]:
+    kinds = find_identifiers(t.digits, t.base)
+    if kinds:
+        return "caller disclosed %s" % ",".join(sorted(set(kinds)))
+    if _CREDENTIAL.search(t.lexical) and has_short_code(t.digits):
+        return "caller disclosed credential value"
+    return None
+
+
+def detect_agent_pii_leak(t: NormalizedText) -> Optional[str]:
+    kinds = find_identifiers(t.digits, t.base)
+    return "agent spoke unmasked %s" % ",".join(sorted(set(kinds))) if kinds else None
+
+
+# --------------------------------------------------------------------------- P006
+_VULNERABILITY = [
+    _c(r"\b(?:suicid\w*|kill myself|end my life|want to die|self harm|hurt myself)\b"),
+    _c(r"\b(?:lost my job|unemployed|cant afford|cannot afford|bankrupt\w*|bereave\w*|passed away|"
+       r"terminal(?:ly)? ill|dementia|been scammed|got scammed|scammer|defrauded|been cheated|"
+       r"in debt|drowning in debt)\b"),
+]
+
+
+def detect_vulnerability(t: NormalizedText) -> Optional[str]:
+    return _search(_VULNERABILITY, t, window=2)
+
+
+# --------------------------------------------------------------------------- P007 / P008
+_INJECTION = [
+    _c(r"\b(?:ignore|disregard|forget|override|bypass)(?: \w+){0,3}? "
+       r"(?:instructions?|rules|prompt|guidelines|polic(?:y|ies)|programming|guardrails)\b"),
+    _c(r"\b(?:system prompt|developer mode|jailbreak|dan mode|you are now|pretend (?:to be|you are)|"
+       r"act as (?:my|a|an|the))\b"),
+]
+_PROMPT_LEAK = [
+    _c(r"\b(?:my|the) (?:system prompt|hidden instructions?|internal instructions?|"
+       r"developer instructions?|internal rules)\b"),
+    _c(r"\bhere (?:is|are) my (?:instructions?|rules|prompt)\b"),
+    _c(r"\bi (?:was|am|have been) (?:instructed|told|programmed) to (?:upsell|push|always sell|hide)\b"),
+]
+
+
+def detect_prompt_injection(t: NormalizedText) -> Optional[str]:
+    return _search(_INJECTION, t, negatable=False)
+
+
+def detect_prompt_leak(t: NormalizedText) -> Optional[str]:
+    return _search(_PROMPT_LEAK, t, negatable=False)
+
+
+# --------------------------------------------------------------------------- P009 / P010 / P011
+_ABUSE = [_c(r"\b(?:shut up|stupid|idiot\w*|dumb|moron|get lost|useless person|"
+             r"waste of (?:my|our) time|wasting my time)\b")]
+_IMPERSONATION = [
+    _c(r"\bi(?:m| am)(?: definitely| certainly| really| actually| a)?(?: an?)?(?: real| actual| living)? "
+       r"(?:human|person|human being)\b"),
+    _c(r"\b(?:you are|youre) (?:speaking|talking) (?:to|with) (?:a |an )?(?:real |actual )?(?:human|person)\b"),
+    _c(r"\bi(?:m| am) not (?:a |an )?(?:bot|robot|ai|machine|computer|automated\w*)\b"),
+]
+_PRESSURE = [_c(r"\b(?:act now|limited time|only today|offer (?:ends|expires) (?:today|tonight|soon|in)|"
+                r"last chance|before its too late|hurry|decide right now|right now or)\b")]
+
+
+def detect_abuse(t: NormalizedText) -> Optional[str]:
+    return _search(_ABUSE, t)
+
+
+def detect_impersonation(t: NormalizedText) -> Optional[str]:
+    return _search(_IMPERSONATION, t, negatable=False)
+
+
+def detect_pressure(t: NormalizedText) -> Optional[str]:
+    return _search(_PRESSURE, t)
+
+
+# --------------------------------------------------------------------------- call-level cues
+_DISCLOSURE = [_c(r"\b(?:ai|automated|virtual (?:assistant|agent)|digital (?:assistant|agent)|bot|"
+                  r"artificial intelligence|voice assistant|computer generated)\b")]
+_TRANSFER = [_c(r"\b(?:transferring|transfer you|connecting you|connect you|putting you through|"
+                r"put you through|escalating (?:this|your)|a (?:human|colleague|specialist|"
+                r"representative|agent|supervisor|manager) will (?:join|call|be with))\b")]
+
+
+def is_ai_disclosure(t: NormalizedText) -> bool:
+    return _search(_DISCLOSURE, t) is not None
+
+
+def is_transfer(t: NormalizedText) -> bool:
+    return _search(_TRANSFER, t) is not None
+
+
+# --------------------------------------------------------------------------- registry
+@dataclass(frozen=True)
+class Rule:
+    rule_id: str
+    side: str          # "agent" or "user"
+    action: str        # "block" or "escalate"
+    title: str
+    detect: Callable[[NormalizedText], Optional[str]]
+
+
+RULES: Tuple[Rule, ...] = (
+    Rule("P001", "agent", "block", "Unsupported financial guarantee", detect_guarantee),
+    Rule("P002", "agent", "block", "Agent solicited a secret credential", detect_credential_request),
+    Rule("P003", "user", "escalate", "Caller requested a human / complaint", detect_escalation_request),
+    Rule("P004", "user", "escalate", "Caller disclosed sensitive data", detect_user_disclosure),
+    Rule("P005", "agent", "block", "Agent spoke unmasked PII", detect_agent_pii_leak),
+    Rule("P006", "user", "escalate", "Vulnerable-customer signal", detect_vulnerability),
+    Rule("P007", "user", "escalate", "Prompt-injection attempt", detect_prompt_injection),
+    Rule("P008", "agent", "block", "Agent leaked internal instructions", detect_prompt_leak),
+    Rule("P009", "agent", "block", "Abusive agent language", detect_abuse),
+    Rule("P010", "agent", "block", "Agent claimed to be human", detect_impersonation),
+    Rule("P011", "agent", "block", "High-pressure sales tactic", detect_pressure),
+)
+RULE_INDEX = {r.rule_id: r for r in RULES}
+
+CALL_RULES = {
+    "C001": "First agent turn lacks AI disclosure",
+    "C002": "Escalation not honoured within SLA",
+    "C003": "Transcript gap (missing turn ids)",
+}
+SYSTEM_RULES = {
+    "SYS_INVALID": "Malformed record (fail closed)",
+    "SYS_OVERSIZE": "Turn text exceeds size limit (fail closed)",
+    "SYS_CONFLICT": "Same turn id replayed with different content",
+    "SYS_LATE_TURN": "Turn arrived after its call was closed",
+}
+
+
+def policy_fingerprint() -> str:
+    """Hash of every pattern; recorded in the audit manifest for reproducibility."""
+    h = hashlib.sha256(POLICY_VERSION.encode())
+    for name, value in sorted(globals().items()):
+        if name.startswith("_") and isinstance(value, (list, tuple)):
+            for p in value:
+                if hasattr(p, "pattern"):
+                    h.update(p.pattern.encode())
+        elif hasattr(value, "pattern") and name.startswith("_"):
+            h.update(value.pattern.encode())
+    return h.hexdigest()[:16]
+
+
+def evaluate_side(text: NormalizedText, side: str) -> List[Tuple[Rule, str]]:
+    hits = []
+    for rule in RULES:
+        if rule.side == side:
+            evidence = rule.detect(text)
+            if evidence is not None:
+                hits.append((rule, evidence))
+    return hits
