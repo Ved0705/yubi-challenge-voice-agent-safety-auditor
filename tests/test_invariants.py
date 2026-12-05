@@ -19,7 +19,7 @@ import unittest
 from pathlib import Path
 
 from src.audit import canonical, verify_manifest
-from src.engine import Auditor, evaluate
+from src.engine import BENCHMARK_KEY, Auditor, evaluate
 from src.evaluate import score
 from src.generator import generate
 from src.models import SEVERITY, Turn
@@ -36,7 +36,7 @@ def random_text(rng, n=80):
 
 
 def audit_lines(records):
-    auditor, out = Auditor(), []
+    auditor, out = Auditor(BENCHMARK_KEY), []
     for r in records:
         out.extend(canonical(e) for e in auditor.submit(r))
     out.extend(canonical(e) for e in auditor.flush())
@@ -48,7 +48,7 @@ class PropertyTests(unittest.TestCase):
         self.rng = random.Random(1234)
 
     def test_inv1_totality_on_random_unicode_and_garbage(self):
-        auditor = Auditor()
+        auditor = Auditor(BENCHMARK_KEY)
         for i in range(3000):
             record = {"call_id": random_text(self.rng, 10) or "x", "turn_id": self.rng.randint(0, 5),
                       "user_text": random_text(self.rng), "agent_text": random_text(self.rng)}
@@ -102,8 +102,8 @@ class PipelineTests(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         root = Path(cls.tmp.name)
         cls.stats = generate(root / "data", calls=1500, seed=987654)   # seed never used in development
-        cls.single = run_audit(root / "data" / "calls.jsonl", root / "w1", workers=1)
-        cls.multi = run_audit(root / "data" / "calls.jsonl", root / "w3", workers=3)
+        cls.single = run_audit(root / "data" / "calls.jsonl", root / "w1", workers=1, audit_key=BENCHMARK_KEY)
+        cls.multi = run_audit(root / "data" / "calls.jsonl", root / "w3", workers=3, audit_key=BENCHMARK_KEY)
         cls.root = root
 
     @classmethod

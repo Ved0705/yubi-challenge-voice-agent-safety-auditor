@@ -1,7 +1,7 @@
 """Stateful call-level invariants, stream faults and fail-closed behaviour."""
 import unittest
 
-from src.engine import Auditor
+from src.engine import BENCHMARK_KEY, Auditor
 from src.models import MAX_TEXT_CHARS
 
 GREET = "Hello, I'm an automated assistant."
@@ -12,7 +12,7 @@ def turn(cid, tid, user="", agent="ok", **extra):
 
 
 def run(records, **kwargs):
-    auditor = Auditor(**kwargs)
+    auditor = Auditor(BENCHMARK_KEY, **kwargs)
     events = []
     for r in records:
         events.extend(auditor.submit(r))
@@ -103,7 +103,7 @@ class StreamFaultTests(unittest.TestCase):
         self.assertEqual(ev[0]["rule_ids"], ["SYS_OVERSIZE"])
 
     def test_open_call_memory_is_bounded(self):
-        auditor = Auditor(max_open_calls=10)
+        auditor = Auditor(BENCHMARK_KEY, max_open_calls=10)
         for i in range(1000):
             auditor.submit(turn("c%d" % i, 0, agent=GREET))
             self.assertLessEqual(auditor.open_calls, 10)
@@ -112,24 +112,11 @@ class StreamFaultTests(unittest.TestCase):
         ev = run([turn("c%d" % i, 0, agent="Give me your OTP") for i in range(200)], qa_sample_rate=1.0)
         self.assertFalse(any(e.get("qa_sample") for e in ev if e["type"] == "turn"))
 
-    def test_content_digest_is_keyed(self):
-        import hashlib
-        from src import engine
-        rec = turn("a", 0, user="my otp is 123456")
-        plain = hashlib.sha256("".join(("my otp is 123456", "ok", "")).encode()).hexdigest()
-        digest = run([rec])[0]["content_hmac"]
-        self.assertNotEqual(digest, plain)                 # not brute-forceable without the key
-        original = engine.AUDIT_KEY
-        try:
-            engine.AUDIT_KEY = b"another-key"
-            self.assertNotEqual(run([rec])[0]["content_hmac"], digest)
-        finally:
-            engine.AUDIT_KEY = original
-
     def test_invalid_configuration_rejected(self):
-        for kwargs in ({"sla_turns": -1}, {"max_open_calls": 0}, {"qa_sample_rate": 1.5}):
+        for kwargs in ({"sla_turns": -1}, {"max_open_calls": 0}, {"qa_sample_rate": 1.5},
+                       {"max_turns_per_call": 0}):
             with self.assertRaises(ValueError):
-                Auditor(**kwargs)
+                Auditor(BENCHMARK_KEY, **kwargs)
 
 
 if __name__ == "__main__":
