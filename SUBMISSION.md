@@ -6,7 +6,7 @@
 
 **GitHub Repository Link:** https://github.com/Ved0705/yubi-challenge-voice-agent-safety-auditor
 
-**Target Commit Hash:** `5918384964be277c978eddb2dc9baea20b0f5a60`
+**Target Commit Hash:** `TARGET_SHA`
 
 ## 1. Problem Definition
 At 100k calls/day humans cannot review every call. We need a continuous, reproducible auditor that flags violations per turn and per call, survives adversarial text and faulty streams, proves its log is unaltered, and quantifies what it misses.
@@ -32,7 +32,7 @@ Formulation: turn decision = max-severity over rule hits (block ≻ escalate ≻
 - **Evaluation**: seeded generator with hard negatives, *unseen paraphrases*, mutated violations and stream faults.
 
 ## 5. Invariants, Concurrency & Edge Conditions
-71 tests, also run inside `docker build` (log: `docs/benchmark/docker-build.log`):
+78 tests, also run inside `docker build`:
 - Totality; malformed/oversize input **fails closed**.
 - Determinism; **exactly-once** decisions under replay; conflicting/late turns block.
 - **Monotonic safety**: appending a violation never lowers severity (0/40,000 fuzz failures).
@@ -43,18 +43,17 @@ Formulation: turn decision = max-severity over rule hits (block ≻ escalate ≻
 Edge cases: negated guarantees, OTP warnings, masked cards, Luhn-valid references, out-of-order turns.
 
 ## 6. Empirical Benchmarks & Performance Metrics
-A **batch** benchmark (input partitioned to disk first), not a live-ingest service. Evidence: `docs/benchmark/summary.json` and `report.html`, from the Docker run (CPython 3.11.11, Linux/WSL2, 12 logical CPUs, 8 workers, seed 20261206). Data: 100,000 synthetic calls = 524,910 records, including replays, malformed, reordered and gapped records.
-- Audit **21.2 s** for a full day (24,790 records/s); p50/p95/p99/p99.9 = **0.22/0.41/0.72/10.2 ms**; whole pipeline (generate, audit, verify, score) 48.2 s (`total_seconds`).
-- Separate native Windows run, 1/4/8 workers: 80.0/29.7/17.8 s.
-- Unsafe turns: **precision 1.000, recall 0.868**; all misses are unseen paraphrases.
-- C001/C003 P/R 1.000; C002 recall 0.868. All malformed lines blocked; chains verified.
-- QA sample (9,396 allowed turns): miss rate **2.11% (95% Wilson CI 1.84–2.42%)**; true 1.99%, inside.
-Data is synthetic; real precision will be lower, and the QA sample measures it.
+Batch benchmark (input partitioned first), not live ingest; generated data is synthetic.
+- **100k calls** (524,910 records; Docker, 12 CPUs, 8 workers, seed 20261206): generate 12.1 s, route 1.1 s, **audit 19.6 s** (26,786 records/s), verify 7.5 s, evaluate 7.8 s; total 48.3 s. Latency p50/p99/p99.9 = **0.23/0.59/1.26 ms**. Unsafe turns precision 1.000, recall 0.868; malformed lines blocked; chains verified.
+- **Five seeds** × 20k calls: recall **0.870 ± 0.002** (95% CI 0.867–0.873); QA interval covered the true miss rate 5/5.
+- QA sample: miss rate **2.11% (Wilson CI 1.84–2.42%)**; true 1.99%.
+- **Hand-labelled sets** (from policy, same author, scored separately). Pre-change 80-turn development set: **R 0.796**; P006 0.60, P011 0.50, missing "I don't want to live anymore". After widening both lexicons by policy category, a 40-turn set frozen *before* the change: recall **0.458 → 0.875**, P006 0.11 → 0.89, P011 0.43 → 0.86, zero false positives. Misses: Hindi, one P008 paraphrase.
+Synthetic precision is optimistic; details in README.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 - Rules vs. ML: explainable, cheap, recall bounded by lexicon; remedy: LLM second tier on sampled turns.
 - Log stores keyed digests, not text: privacy over replayability.
-- At 10× (1M calls/day ≈ 12 calls/s) CPU keeps ~400× headroom; bottlenecks become the single-file router and local-disk audit writes. Remediation: Kafka keyed by `call_id` (partition = shard), state in RocksDB, chain heads anchored hourly to WORM storage; an LLM tier would dominate cost.
+- At 10× (1M calls/day ≈ 12 calls/s) CPU keeps ~400× headroom; bottlenecks become the single-file router and local-disk audit writes. Remediation: Kafka keyed by `call_id` (partition = shard), state in RocksDB, chain heads anchored hourly to WORM storage.
 
 ## 8. AI Assistance Audit Log
 Tools: OpenAI Codex (first draft); Claude Code (Claude Opus 5.5) for redesign, implementation and review. All output was reviewed and tested by me.

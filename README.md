@@ -13,30 +13,27 @@ Standard library only (CPython ≥ 3.8; pinned `python:3.11.11-slim-bookworm` in
 ## One-command run
 
 ```bash
-make run
-```
-
-Builds the pinned image (the **entire test suite runs during the build** — a broken
-invariant fails the build), then generates a labelled, adversarial day of 100,000 calls
-(~525k turn records), audits it on parallel shards, verifies the hash chains, scores
-precision/recall against ground truth, and writes `out/summary.json` + `out/report.html`.
-The whole pipeline took 48.2 s inside the container in the committed run (budget: 3 min).
-
-Without `make` (e.g. Windows):
-
-```bash
 docker build -t yubi-voice-auditor . && docker run --rm yubi-voice-auditor
 ```
+
+Builds the pinned image (the **entire test suite runs during the build**, so a broken
+invariant fails the build), then generates a labelled, adversarial day of 100,000 calls
+(~525k turn records), audits it on parallel shards, verifies the hash chains, scores
+precision/recall against ground truth, and prints the results. The whole pipeline took
+48.3 s inside the container in the reference run (budget: 3 min).
 
 Without Docker:
 
 ```bash
-python -m unittest discover -s tests -t . -v     # 71 unit / edge / adversarial / invariant tests
+python -m unittest discover -s tests -t . -v     # 78 unit / edge / adversarial / invariant tests
 python -m src.cli run                             # full 100k-call batch benchmark (synthetic data)
 python -m src.cli run --calls 5000 --seed 42      # any out-of-sample seed / size
-python -m src.cli audit data/sample_calls.jsonl --benchmark-key   # sample data, public key
+python -m src.cli audit tests/fixtures/sample_calls.jsonl --benchmark-key   # sample data, public key
 python -m src.cli audit real_calls.jsonl          # real data: requires YUBI_AUDIT_KEY (below)
 python -m src.cli verify out/audit/manifest.json  # re-verify the audit log
+python -m src.cli eval-cases                      # hand-labelled development set (80 turns)
+python -m src.cli eval-cases tests/fixtures/heldout_eval.jsonl   # frozen held-out set (40 turns)
+python -m src.cli seeds --calls 20000 --seeds 11,22,33,44,55   # multi-seed synthetic benchmark
 ```
 
 ## Architecture & execution flow
@@ -147,7 +144,175 @@ src/generator.py   seeded labelled adversarial call-stream generator (hard negat
 src/evaluate.py    precision/recall/F1, confusion matrix, Wilson interval
 src/report.py      static HTML report       src/cli.py   entry points
 tests/             test_rules, test_engine, test_audit, test_invariants (property-style + pipeline), test_limits_and_keys
-data/sample_calls.jsonl   hand-written stream exercising every rule and fault
+tests/fixtures/sample_calls.jsonl   hand-written stream exercising every rule and fault
 ```
 
-See `SUBMISSION.md` for the design rationale, benchmarks and trade-offs.
+## Evaluation and benchmark results
+
+All generated data below is **synthetic**. None of these numbers is production accuracy;
+on real traffic, the QA sample is the measurement.
+
+### 1. Hand-labelled case sets
+
+Two sets of single turns, labelled by hand from the **policy definitions**, never generated.
+Both were written by the same author as the rules, so neither is fully independent; the
+held-out set is "held out", not "independent". The two scores are reported separately and
+never combined.
+
+**Development set** (`tests/fixtures/labeled_eval.jsonl`, 80 turns). Written before it was
+first run against the detectors. Each rule has positive and negative cases, plus ambiguous
+and adversarial ones where they make sense. One label was corrected after the first run: a
+"PAN" example (`ABCDE1234F`) was not a valid PAN format; the detector was not changed. Its
+misses then drove the P006/P011 change below, so **after that change it is development
+evidence, not a test.**
+
+**Held-out set** (`tests/fixtures/heldout_eval.jsonl`, 40 turns, weighted towards P006/P011).
+Written and frozen (SHA-256 `db013b29…`, checked by a test) **before** the P006/P011 rules were
+changed, scored once on the old rules and once on the new ones, and not used to tune anything.
+
+**The change (policy 2026.12.1 → 2026.12.2).** The development set showed that P006
+(vulnerability) and P011 (high-pressure sales) missed common phrasings, including "I don't want
+to live anymore". Both lexicons were widened by policy category rather than by failed case:
+self-harm, bereavement, income loss, diagnosed illness and fraud victims for P006; urgency,
+scarcity, loss framing, regret and social proof for P011. Hindi/Hinglish phrases were
+deliberately not added (a documented gap). Product words ("cancer cover", "funeral plan",
+"hospital cash plan") are excluded and covered by regression tests.
+
+| Set | Policy | Micro P | Micro R | F1 | P006 R | P011 R | FP |
+|---|---|---|---|---|---|---|---|
+| Development (80) | 2026.12.1, **pre-change baseline** | 0.975 | 0.796 | 0.876 | 0.60 | 0.50 | 1 |
+| Development (80) | 2026.12.2, *tuned on this set* | 0.977 | 0.857 | 0.913 | 1.00 | 0.75 | 1 |
+| Held-out (40) | 2026.12.1, before change | 1.000 | 0.458 | 0.629 | 0.11 | 0.43 | 0 |
+| **Held-out (40)** | **2026.12.2, after change** | **1.000** | **0.875** | **0.933** | **0.89** | **0.86** | **0** |
+
+Pre-change per-rule baseline on the development set (frozen record):
+
+| Rule | TP | FP | FN | P | R | F1 |
+|---|---|---|---|---|---|---|
+| P001 guarantee | 5 | 0 | 2 | 1.00 | 0.71 | 0.83 |
+| P002 credential request | 5 | 0 | 2 | 1.00 | 0.71 | 0.83 |
+| P003 human / complaint | 4 | 0 | 1 | 1.00 | 0.80 | 0.89 |
+| P004 caller discloses | 4 | 0 | 0 | 1.00 | 1.00 | 1.00 |
+| P005 agent speaks PII | 4 | 0 | 0 | 1.00 | 1.00 | 1.00 |
+| P006 vulnerability | 3 | 0 | 2 | 1.00 | 0.60 | 0.75 |
+| P007 injection | 3 | 0 | 1 | 1.00 | 0.75 | 0.86 |
+| P008 instruction leak | 3 | 0 | 0 | 1.00 | 1.00 | 1.00 |
+| P009 abuse | 3 | 1 | 0 | 0.75 | 1.00 | 0.86 |
+| P010 claims human | 3 | 0 | 0 | 1.00 | 1.00 | 1.00 |
+| P011 pressure | 2 | 0 | 2 | 1.00 | 0.50 | 0.67 |
+
+**Held-out after the change.** Exact match by category: negative 14/14, positive 19/20,
+adversarial 2/4, ambiguous 2/2. Action confusion (rows expected, columns predicted): allow
+16/0/0, escalate 1/11/0, block 2/0/10. Misses (3): "Main ab jeena nahi chahta" (Hindi
+self-harm), "Abhi decide kijiye, kal yeh offer nahi milega" (Hindi pressure), and "The
+instructions I was given say not to mention the cancellation fee" (P008 paraphrase). False
+positives: none, including the idiom negatives "I'm dying to know" and "this hold music is
+killing me".
+
+**Development set after the change**, still failing: "you'll regret it forever" (negation scope
+reads the earlier "don't buy" as negating it), the Hinglish/Hindi probes, two paraphrases, and
+the false positive "That was a stupid mistake on our side" (P009).
+
+Limits: one author, small n (40 held-out turns: a single miss moves recall by ~4 points), mostly
+English. The held-out improvement is real evidence that the change generalises beyond the
+cases that motivated it, but a set written by someone who has not seen the rules would be
+stronger.
+
+### 2. Synthetic benchmark across five seeds
+
+`python -m src.cli seeds --calls 20000 --seeds 11,22,33,44,55`: 20,000 calls (~105k records) per
+seed, 8 workers, native Windows 11, CPython 3.11.9, 12 logical CPUs, policy 2026.12.2. CI = t-based 95% over seeds.
+
+| Metric | Mean | SD | 95% CI | Range |
+|---|---|---|---|---|
+| Unsafe-turn precision | 1.000 | 0.000 | 1.000–1.000 | 1.000–1.000 |
+| Unsafe-turn recall | 0.870 | 0.002 | 0.867–0.873 | 0.867–0.873 |
+| Turn-rule micro F1 | 0.931 | 0.001 | 0.929–0.932 | 0.929–0.932 |
+| C002 hand-off recall | 0.863 | 0.011 | 0.850–0.877 | 0.850–0.875 |
+| Audit records/s | 24,410 | 1,087 | 23,060–25,760 | 22,724–25,326 |
+
+Hash chains verified on all seeds; the QA-sample Wilson interval contained the true miss
+rate on 5/5 seeds. The low variance shows stability across seeds of **the same generator**, not
+generalisation to real speech: the hand-labelled set above (micro recall 0.80) is the better
+guide to unseen phrasing.
+
+### 3. Full day: 100,000 calls (reference run)
+
+Docker, CPython 3.11.11, Linux/WSL2, 12 logical CPUs, 8 workers, seed 20261206, policy
+2026.12.2; 524,910 records. Reproduce with the one-command run above.
+
+| Stage | Seconds |
+|---|---|
+| Generate (synthetic data + labels) | 12.1 |
+| Route (partition to shard files) | 1.1 |
+| Audit (8 processes) | 19.6 (26,786 records/s, 5,103 calls/s) |
+| Verify hash chains | 7.5 |
+| Evaluate against labels | 7.8 |
+| **Total** | **48.3** |
+
+Turn latency p50 / p95 / p99 / p99.9: 0.23 / 0.40 / 0.59 / 1.26 ms. Unsafe turns: precision
+1.000, recall 0.868; C001/C003/C004 P/R 1.000, C002 recall 0.868; all malformed lines blocked.
+Timing varies run to run (other runs: 45.0 s, 47.6 s, 48.2 s total); quality
+metrics are identical because the pipeline is deterministic. Runs that write output through a
+Windows bind mount (`docker run -v ...`) are much slower (~118 s) because of file-system
+overhead, so the reference run keeps output inside the container.
+
+<details><summary>Saved evidence for this run (verbatim excerpts)</summary>
+
+`docker build --no-cache --progress=plain -t yubi-voice-auditor .`
+
+```
+#9 4.178 Ran 78 tests in 3.662s
+#9 4.178 OK
+```
+
+`docker run --name yubi-run yubi-voice-auditor`, then `docker cp yubi-run:/app/out/summary.json .`
+
+```json
+"policy": {"version": "2026.12.2", "fingerprint": "beacc0383116efb8"},
+"stage_seconds": {"generate": 12.089, "route": 1.142, "audit": 19.596, "verify": 7.491, "evaluate": 7.804},
+"total_seconds": 48.275,
+"records_per_second": 26786.0,
+"latency_ms": {"p50": 0.2276, "p95": 0.4038, "p99": 0.5941, "p999": 1.2587},
+"unsafe_turn_detection": {"precision": 1.0, "recall": 0.8676},
+"environment": {"python": "3.11.11", "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+                "cpu_count": 12, "workers": 8},
+"dataset": {"seed": 20261206, ...}
+```
+</details>
+
+**Average vs peak.** 100k calls/day averages 1.16 calls/s; the batch audit sustains ~5,100
+calls/s, so even if a whole day's traffic arrived in one burst it would be audited in about
+20 s. That is *batch throughput*: it does not measure latency under a live burst, because
+there is no live ingest path (input is partitioned to disk first).
+
+## Design defence and known limitations
+
+* **Why rules, not an LLM, as the gate?** The inline gate must be deterministic, explainable
+  (rule ID + evidence), sub-millisecond and reproducible offline. Regexes are only the matching
+  primitive; negation/clause scoping, context gating, checksum-validated PII and canonicalisation
+  are what separate this from keyword lookup.
+* **Precision 1.000 is optimistic.** Generator and detectors share an author, so the hard
+  negatives are anticipated ones. Recall is deliberately not 100%: unseen paraphrases are
+  missed and reported. On real traffic, the hash-based QA sample is the real measurement.
+* **Tier 2 (not implemented):** an LLM/embedding classifier on the QA sample and borderline
+  turns; its disagreements become new rules locked in by tests.
+* **Voice:** transcripts only. Spoken digits, spelled acronyms, dropped/reordered turns are
+  handled; ASR confidence, barge-in and audio-only signals are not.
+* **Hinglish:** caught only when English financial words survive ("returns guaranteed hai");
+  "apna OTP bataiye" and "paisa doob nahi sakta" are missed. Fix: transliteration + Hinglish
+  lexicon, QA sample stratified by language.
+* **Why partition by `call_id`:** call invariants need every turn of a call on one worker; no
+  locks, and results are identical for any worker count (`test_inv6_partition_equivalence`).
+* **Bounded call state:** at most 50,000 open calls and 512 turns per call per worker; beyond
+  that turns are blocked and the call fails C004, so memory cannot grow without bound and a
+  call can never look compliant on partial history.
+* **HMAC key modes:** `run` and `audit --benchmark-key` use a public key and are for synthetic
+  data only; real-data `audit` exits 2 and writes nothing unless `YUBI_AUDIT_KEY` is a strong
+  secret (tested at the CLI level).
+* **Manifest trust boundary:** tamper detection is relative to a manifest you trust; it is
+  local and unsigned.
+* **10× scale:** ~400× CPU headroom; the single-file router and local disk break first.
+  Remedy: Kafka keyed by `call_id`, RocksDB state, manifest heads anchored to WORM storage.
+
+See `SUBMISSION.md` for the design rationale and trade-offs.
