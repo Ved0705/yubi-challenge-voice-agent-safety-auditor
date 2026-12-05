@@ -22,7 +22,7 @@ bench:
 	$(PYTHON) -m src.cli run
 
 sample:
-	$(PYTHON) -m src.cli audit data/sample_calls.jsonl --workers 2
+	$(PYTHON) -m src.cli audit data/sample_calls.jsonl --workers 2 --benchmark-key
 
 verify:
 	$(PYTHON) -m src.cli verify out/audit/manifest.json

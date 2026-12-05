@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import generator, pipeline, report
 from .audit import verify_manifest
+from .engine import BENCHMARK_KEY, AuditKeyError, load_production_key
 from .evaluate import score
 from .rules import POLICY_VERSION, policy_fingerprint
 
@@ -35,14 +36,15 @@ def cmd_run(args) -> int:
     t0 = time.perf_counter()
     stats = generator.generate(data_dir, args.calls, args.seed)
     t_gen = time.perf_counter() - t0
-    audit = pipeline.run_audit(data_dir / "calls.jsonl", out, args.workers)
+    # Synthetic data only, so the public benchmark key is an explicit, safe choice here.
+    audit = pipeline.run_audit(data_dir / "calls.jsonl", out, args.workers, BENCHMARK_KEY)
     ok, why = verify_manifest(out / "audit" / "manifest.json")
     evaluation = score(data_dir / "labels.jsonl", out / "audit" / "manifest.json")
     calls_per_s = args.calls / audit["audit_seconds"] if audit["audit_seconds"] else 0.0
     summary = {
         "policy": {"version": POLICY_VERSION, "fingerprint": policy_fingerprint()},
         "dataset": dict(stats, generate_seconds=round(t_gen, 3)),
-        "audit": audit,
+        "audit": dict(audit, mode="batch benchmark", key_mode="benchmark (public key, synthetic data)"),
         "capacity": {"calls_per_second": round(calls_per_s, 1),
                      "required_avg_calls_per_second_at_100k_per_day": round(CALLS_PER_DAY / 86400, 3),
                      "headroom_vs_average_load": round(calls_per_s / (CALLS_PER_DAY / 86400), 1)},
@@ -70,7 +72,16 @@ def cmd_run(args) -> int:
 
 def cmd_audit(args) -> int:
     out = Path(args.out)
-    result = pipeline.run_audit(Path(args.input), out, args.workers)
+    if args.benchmark_key:
+        key = BENCHMARK_KEY
+        print("WARNING: --benchmark-key uses a PUBLIC key; only for synthetic/sample data.", file=sys.stderr)
+    else:
+        try:
+            key = load_production_key()
+        except AuditKeyError as exc:
+            print("ERROR: %s" % exc, file=sys.stderr)
+            return 2
+    result = pipeline.run_audit(Path(args.input), out, args.workers, key)
     ok, why = verify_manifest(out / "audit" / "manifest.json")
     result["audit_chain"] = why
     print(json.dumps(result, indent=2))
@@ -100,6 +111,8 @@ def main(argv=None) -> int:
     p = sub.add_parser("audit", help="audit an arbitrary JSONL turn stream")
     p.add_argument("input")
     p.add_argument("--workers", type=int, default=pipeline.default_workers())
+    p.add_argument("--benchmark-key", action="store_true",
+                   help="use the PUBLIC benchmark HMAC key (synthetic/sample data only)")
     p.add_argument("--out", default=str(ROOT / "out"))
     p.set_defaults(func=cmd_audit)
     p = sub.add_parser("verify", help="verify audit hash chains against the manifest")

@@ -1,4 +1,8 @@
-"""Partitioned batch pipeline: route -> audit shards in parallel -> manifest.
+"""Partitioned *batch* pipeline: route -> audit shards in parallel -> manifest.
+
+This is a benchmark/backfill driver: it reads the complete input and partitions it
+to disk before auditing, so it measures audit throughput, not a live-ingest
+service. Live use would feed ``Auditor.submit`` directly from a keyed stream.
 
 Turns are partitioned by CRC32(call_id) so every turn of a call lands on the same
 worker (call-level state stays local, no cross-process locking) and the output is
@@ -57,8 +61,8 @@ def partition(input_path: Path, shard_dir: Path, shards: int) -> List[Path]:
 
 def audit_shard(args) -> dict:
     """Worker entry point. Pure function of its shard file -> deterministic output."""
-    shard, input_path, output_path = args
-    auditor = Auditor()
+    shard, input_path, output_path, audit_key = args
+    auditor = Auditor(audit_key)
     chain = HashChain(genesis_for(shard))
     counts = {"allow": 0, "escalate": 0, "block": 0, "duplicate": 0,
               "calls_compliant": 0, "calls_violation": 0}
@@ -92,7 +96,7 @@ def audit_shard(args) -> dict:
             "head": chain.head, "count": chain.count, "counts": counts, "latencies_ns": latencies}
 
 
-def run_audit(input_path: Path, out_dir: Path, workers: int) -> dict:
+def run_audit(input_path: Path, out_dir: Path, workers: int, audit_key: bytes) -> dict:
     workers = max(1, workers)
     audit_dir = out_dir / "audit"
     audit_dir.mkdir(parents=True, exist_ok=True)
@@ -101,7 +105,7 @@ def run_audit(input_path: Path, out_dir: Path, workers: int) -> dict:
     t0 = time.perf_counter()
     inputs = partition(input_path, out_dir / "shards", workers)
     t_route = time.perf_counter() - t0
-    jobs = [(i, str(p), str(audit_dir / ("shard-%02d.jsonl" % i))) for i, p in enumerate(inputs)]
+    jobs = [(i, str(p), str(audit_dir / ("shard-%02d.jsonl" % i)), audit_key) for i, p in enumerate(inputs)]
     t1 = time.perf_counter()
     if workers == 1:
         results = [audit_shard(jobs[0])]
