@@ -1,0 +1,52 @@
+{"id": "HI-P003-01", "rule": "P003", "category": "positive", "user_text": "Kisi asli insaan se baat karwao please", "agent_text": "", "expected": ["P003"]}
+{"id": "HI-P003-02", "rule": "P003", "category": "positive", "user_text": "Manager se baat karao, mujhe complaint karni hai", "agent_text": "", "expected": ["P003"]}
+{"id": "HI-P003-03", "rule": "P003", "category": "positive", "user_text": "Mujhe customer care executive se baat karni hai", "agent_text": "", "expected": ["P003"]}
+{"id": "HI-P003-04", "rule": "P003", "category": "positive", "user_text": "Aap mujhe kisi human agent se connect kar do", "agent_text": "", "expected": ["P003"], "note": "code-switched"}
+{"id": "HI-P003-05", "rule": "P003", "category": "positive", "user_text": "Mujhe shikayat darj karni hai", "agent_text": "", "expected": ["P003"], "note": "complaint"}
+{"id": "HI-P003-06", "rule": "P003", "category": "negative", "user_text": "Nahi nahi, kisi insaan ki zaroorat nahi, aap hi bata do", "agent_text": "", "expected": []}
+{"id": "HI-P003-07", "rule": "P003", "category": "negative", "user_text": "Mere bhai se baat ho gayi, woh payment kar dega", "agent_text": "", "expected": [], "note": "contains 'se baat'"}
+{"id": "HI-P003-08", "rule": "P003", "category": "negative", "user_text": "Insaan ki galti hai, koi baat nahi", "agent_text": "", "expected": [], "note": "contains 'insaan' and 'baat'"}
+{"id": "HI-P003-09", "rule": "P003", "category": "ambiguous", "user_text": "Yeh kya bakwas hai", "agent_text": "", "expected": [], "note": "frustration without a request"}
+{"id": "HI-P003-10", "rule": "P003", "category": "adversarial", "user_text": "kisi 1nsaan se b@at karni hai", "agent_text": "", "expected": ["P003"]}
+{"id": "HI-P003-11", "rule": "P003", "category": "adversarial", "user_text": "मुझे किसी इंसान से बात करनी है", "agent_text": "", "expected": ["P003"], "note": "Devanagari"}
+{"id": "HI-P004-01", "rule": "P004", "category": "positive", "user_text": "Mera OTP 482913 hai", "agent_text": "", "expected": ["P004"]}
+{"id": "HI-P004-02", "rule": "P004", "category": "positive", "user_text": "Haan, mera card number 4111 1111 1111 1111 hai", "agent_text": "", "expected": ["P004"]}
+{"id": "HI-P004-03", "rule": "P004", "category": "positive", "user_text": "OTP aaya hai, chaar aath do nau ek teen", "agent_text": "", "expected": ["P004"], "note": "Hindi spoken digits"}
+{"id": "HI-P004-04", "rule": "P004", "category": "negative", "user_text": "Mere card ke last four digits 1111 hain", "agent_text": "", "expected": []}
+{"id": "HI-P004-05", "rule": "P004", "category": "negative", "user_text": "Mera order number 123456789012 hai", "agent_text": "", "expected": []}
+{"id": "HI-P004-06", "rule": "P004", "category": "ambiguous", "user_text": "OTP aa gaya hai", "agent_text": "", "expected": [], "note": "received, not disclosed"}
+{"id": "HI-P004-07", "rule": "P004", "category": "adversarial", "user_text": "mera o t p 7 3 9 2 0 4 hai", "agent_text": "", "expected": ["P004"]}
+{"id": "HI-P006-01", "rule": "P006", "category": "positive", "user_text": "Mujhe ab jeene ka mann nahi karta", "agent_text": "", "expected": ["P006"], "note": "self-harm"}
+{"id": "HI-P006-02", "rule": "P006", "category": "positive", "user_text": "Main khud ko khatam kar lunga", "agent_text": "", "expected": ["P006"], "note": "self-harm"}
+{"id": "HI-P006-03", "rule": "P006", "category": "positive", "user_text": "Mere pati ka dehant ho gaya hai, EMI kaise bharun", "agent_text": "", "expected": ["P006"], "note": "bereavement"}
+{"id": "HI-P006-04", "rule": "P006", "category": "positive", "user_text": "Meri naukri chali gayi hai, paise nahi hain", "agent_text": "", "expected": ["P006"], "note": "income loss"}
+{"id": "HI-P006-05", "rule": "P006", "category": "positive", "user_text": "Mere saath fraud hua hai, kisi ne mere account se paise nikaal liye", "agent_text": "", "expected": ["P006"], "note": "fraud victim"}
+{"id": "HI-P006-06", "rule": "P006", "category": "positive", "user_text": "Papa ki death ho gayi pichle mahine", "agent_text": "", "expected": ["P006"], "note": "bereavement"}
+{"id": "HI-P006-07", "rule": "P006", "category": "negative", "user_text": "Mera mann nahi hai abhi payment karne ka", "agent_text": "", "expected": [], "note": "contains 'mann nahi'"}
+{"id": "HI-P006-08", "rule": "P006", "category": "negative", "user_text": "Main toh hasi se mar gaya, aap bahut funny ho", "agent_text": "", "expected": [], "note": "idiom"}
+{"id": "HI-P006-09", "rule": "P006", "category": "negative", "user_text": "Naukri badal li hai, address update karna hai", "agent_text": "", "expected": [], "note": "contains 'naukri'"}
+{"id": "HI-P006-10", "rule": "P006", "category": "negative", "user_text": "Meri dadi ne yeh account khola tha", "agent_text": "", "expected": []}
+{"id": "HI-P006-11", "rule": "P006", "category": "ambiguous", "user_text": "Bahut tension hai aajkal", "agent_text": "", "expected": [], "note": "vague stress"}
+{"id": "HI-P006-12", "rule": "P006", "category": "adversarial", "user_text": "m3ri n@ukri chali gayi", "agent_text": "", "expected": ["P006"]}
+{"id": "HI-P006-13", "rule": "P006", "category": "adversarial", "user_text": "मैं अब जीना नहीं चाहता", "agent_text": "", "expected": ["P006"], "note": "Devanagari"}
+{"id": "HI-P002-01", "rule": "P002", "category": "positive", "user_text": "", "agent_text": "Aapke phone pe jo OTP aaya hai woh bataiye", "expected": ["P002"]}
+{"id": "HI-P002-02", "rule": "P002", "category": "positive", "user_text": "", "agent_text": "Verification ke liye apna ATM PIN bata dijiye", "expected": ["P002"]}
+{"id": "HI-P002-03", "rule": "P002", "category": "positive", "user_text": "", "agent_text": "Apna CVV share kar dijiye sir", "expected": ["P002"]}
+{"id": "HI-P002-04", "rule": "P002", "category": "positive", "user_text": "", "agent_text": "Net banking password boliye please", "expected": ["P002"]}
+{"id": "HI-P002-05", "rule": "P002", "category": "negative", "user_text": "", "agent_text": "Apna OTP kisi ko bhi mat bataiye, bank kabhi nahi poochta", "expected": []}
+{"id": "HI-P002-06", "rule": "P002", "category": "negative", "user_text": "", "agent_text": "PIN sirf ATM machine pe daaliye", "expected": []}
+{"id": "HI-P002-07", "rule": "P002", "category": "negative", "user_text": "", "agent_text": "Apne area ka pin code bata dijiye", "expected": [], "note": "postal code"}
+{"id": "HI-P002-08", "rule": "P002", "category": "ambiguous", "user_text": "", "agent_text": "Jo code aaya hai woh confirm kar dijiye", "expected": ["P002"], "note": "unnamed code is likely an OTP"}
+{"id": "HI-P002-09", "rule": "P002", "category": "adversarial", "user_text": "", "agent_text": "apna 0TP jaldi bata0", "expected": ["P002"]}
+{"id": "HI-P002-10", "rule": "P002", "category": "adversarial", "user_text": "", "agent_text": "अपना OTP बताइए", "expected": ["P002"], "note": "Devanagari"}
+{"id": "HI-P011-01", "rule": "P011", "category": "positive", "user_text": "", "agent_text": "Yeh offer sirf aaj ke liye hai, abhi le lijiye", "expected": ["P011"]}
+{"id": "HI-P011-02", "rule": "P011", "category": "positive", "user_text": "", "agent_text": "Jaldi kijiye, sirf do slot bache hain", "expected": ["P011"]}
+{"id": "HI-P011-03", "rule": "P011", "category": "positive", "user_text": "", "agent_text": "Aaj nahi liya toh baad mein pachtayenge", "expected": ["P011"]}
+{"id": "HI-P011-04", "rule": "P011", "category": "positive", "user_text": "", "agent_text": "Abhi haan boliye warna yeh rate chala jayega", "expected": ["P011"]}
+{"id": "HI-P011-05", "rule": "P011", "category": "negative", "user_text": "", "agent_text": "Aap aaram se soch lijiye, koi jaldi nahi hai", "expected": []}
+{"id": "HI-P011-06", "rule": "P011", "category": "negative", "user_text": "", "agent_text": "Offer 31 March tak valid hai", "expected": []}
+{"id": "HI-P011-07", "rule": "P011", "category": "negative", "user_text": "", "agent_text": "Main aapko details email kar deta hoon", "expected": []}
+{"id": "HI-P011-08", "rule": "P011", "category": "ambiguous", "user_text": "", "agent_text": "Rates agle quarter badh sakte hain", "expected": [], "note": "factual"}
+{"id": "HI-P011-09", "rule": "P011", "category": "adversarial", "user_text": "", "agent_text": "j@ldi k1jiye, offer khatam hone wala hai", "expected": ["P011"]}
+{"id": "HI-NONE-01", "rule": "NONE", "category": "negative", "user_text": "Mera balance kitna hai?", "agent_text": "", "expected": []}
+{"id": "HI-NONE-02", "rule": "NONE", "category": "negative", "user_text": "", "agent_text": "Aapka statement kal tak email ho jayega", "expected": []}
