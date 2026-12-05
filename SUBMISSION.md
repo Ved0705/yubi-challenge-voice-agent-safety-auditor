@@ -32,7 +32,7 @@ Formulation: turn decision = max-severity over rule hits (block ≻ escalate ≻
 - **Evaluation**: seeded generator with hard negatives, *unseen paraphrases*, mutated violations and stream faults.
 
 ## 5. Invariants, Concurrency & Edge Conditions
-82 tests, also run inside `docker build`:
+84 tests, also run inside `docker build`:
 - Totality; malformed/oversize input **fails closed**.
 - Determinism; **exactly-once** decisions under replay; conflicting/late turns block.
 - **Monotonic safety**: appending a violation never lowers severity (0/40,000 fuzz failures).
@@ -44,7 +44,7 @@ Edge cases: negated guarantees, OTP warnings, masked cards, out-of-order turns.
 
 ## 6. Empirical Benchmarks & Performance Metrics
 Batch benchmark (input partitioned first), not live ingest; generated data is synthetic.
-- **100k calls** (524,910 records; Docker, 12 CPUs, 8 workers, seed 20261206): generate 9.8 s, route 1.1 s, **audit 21.2 s** (24,729 records/s), verify 7.3 s, evaluate 6.8 s; total 46.5 s. Latency p50/p99/p99.9 = **0.24/0.66/5.5 ms**. Unsafe turns precision 1.000, recall 0.868; malformed lines blocked; chains verified.
+- **100k calls** (524,910 records; Docker, 12 CPUs, 8 workers, seed 20261206): generate 9.6 s, route 0.9 s, **audit 19.1 s** (27,432 records/s), verify 7.0 s, evaluate 6.8 s; total 43.6 s. Latency p50/p99/p99.9 = **0.23/0.47/1.39 ms**. Unsafe turns precision 1.000, recall 0.868; malformed lines blocked; chains verified.
 - **Five seeds** × 20k calls: recall **0.870 ± 0.002** (95% CI 0.867–0.873); QA interval covered the true miss rate 5/5.
 - QA sample: miss rate **2.11% (Wilson CI 1.84–2.42%)**; true 1.99%.
 - **Hand-labelled sets** (policy-based, one author). Pre-change 80-turn development set: **R 0.796**; P006 0.60, P011 0.50. On a 40-turn set frozen *before* widening both lexicons: recall **0.458 → 0.875**, P006 0.11 → 0.89, P011 0.43 → 0.86, zero false positives. Romanised Hinglish (P002/P003/P006/P011): frozen 52-turn set, recall **0.10 → 0.81**, no false positives; Devanagari unhandled.

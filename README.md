@@ -20,12 +20,12 @@ Builds the pinned image (the **entire test suite runs during the build**, so a b
 invariant fails the build), then generates a labelled, adversarial day of 100,000 calls
 (~525k turn records), audits it on parallel shards, verifies the hash chains, scores
 precision/recall against ground truth, and prints the results. The whole pipeline took
-46.5 s inside the container in the reference run (budget: 3 min).
+43.6 s inside the container in the reference run (budget: 3 min).
 
 Without Docker:
 
 ```bash
-python -m unittest discover -s tests -t . -v     # 82 unit / edge / adversarial / invariant tests
+python -m unittest discover -s tests -t . -v     # 84 unit / edge / adversarial / invariant tests
 python -m src.cli run                             # full 100k-call batch benchmark (synthetic data)
 python -m src.cli run --calls 5000 --seed 42      # any out-of-sample seed / size
 python -m src.cli audit tests/fixtures/sample_calls.jsonl --benchmark-key   # sample data, public key
@@ -241,7 +241,7 @@ categories):
 Design: whole phrases with common spelling variants (jeena/jina, chahta/chahti, karao/karwao),
 not single words, and a request verb is required where the policy is about a request, so
 "bhai se baat ho gayi", "mann hai ki payment kar doon" and "hasi se mar gaya" stay allowed.
-`nahi`, `nahin`, `nhi` and `mat` are negators. Hindi pressure is conditional ("abhi nahi liya toh
+`nahi`, `nahin`, `nhi` and `mat` are negators, both before the verb and up to two words after it ("baat karni nahi hai" is a refusal, not a request). Hindi pressure is conditional ("abhi nahi liya toh
 mauka chala jayega"), so those patterns encode their own polarity instead of using negation
 scope. All benign look-alikes above are regression tests.
 
@@ -305,16 +305,16 @@ Docker, CPython 3.11.11, Linux/WSL2, 12 logical CPUs, 8 workers, seed 20261206, 
 
 | Stage | Seconds |
 |---|---|
-| Generate (synthetic data + labels) | 9.8 |
-| Route (partition to shard files) | 1.1 |
-| Audit (8 processes) | 21.2 (24,729 records/s, 4,711 calls/s) |
-| Verify hash chains | 7.3 |
+| Generate (synthetic data + labels) | 9.6 |
+| Route (partition to shard files) | 0.9 |
+| Audit (8 processes) | 19.1 (27,432 records/s, 5,226 calls/s) |
+| Verify hash chains | 7.0 |
 | Evaluate against labels | 6.8 |
-| **Total** | **46.5** |
+| **Total** | **43.6** |
 
-Turn latency p50 / p95 / p99 / p99.9: 0.24 / 0.35 / 0.66 / 5.51 ms. Unsafe turns: precision
+Turn latency p50 / p95 / p99 / p99.9: 0.23 / 0.33 / 0.47 / 1.39 ms. Unsafe turns: precision
 1.000, recall 0.868; C001/C003/C004 P/R 1.000, C002 recall 0.868; all malformed lines blocked.
-Timing varies run to run (other runs: 45.0 s, 47.6 s, 48.2 s, 48.3 s total; p99.9 ranged 1.3–10 ms); quality
+Timing varies run to run (other runs: 45.0–48.3 s total; p99.9 ranged 1.3–10 ms); quality
 metrics are identical because the pipeline is deterministic. Runs that write output through a
 Windows bind mount (`docker run -v ...`) are much slower (~118 s) because of file-system
 overhead, so the reference run keeps output inside the container.
@@ -324,18 +324,18 @@ overhead, so the reference run keeps output inside the container.
 `docker build --no-cache --progress=plain -t yubi-voice-auditor .`
 
 ```
-#10 4.272 Ran 82 tests in 3.680s
-#10 4.272 OK
+#10 4.706 Ran 84 tests in 4.178s
+#10 4.706 OK
 ```
 
 `docker run --name yubi-run yubi-voice-auditor`, then `docker cp yubi-run:/app/out/summary.json .`
 
 ```json
-"policy": {"version": "2026.12.3", "fingerprint": "6699ccac01eab78a"},
-"stage_seconds": {"generate": 9.846, "route": 1.114, "audit": 21.227, "verify": 7.317, "evaluate": 6.844},
-"total_seconds": 46.474,
-"records_per_second": 24728.5,
-"latency_ms": {"p50": 0.24, "p95": 0.351, "p99": 0.6567, "p999": 5.5141},
+"policy": {"version": "2026.12.3", "fingerprint": "4a929d1f90f6473c"},
+"stage_seconds": {"generate": 9.64, "route": 0.857, "audit": 19.135, "verify": 6.987, "evaluate": 6.804},
+"total_seconds": 43.557,
+"records_per_second": 27432.0,
+"latency_ms": {"p50": 0.2322, "p95": 0.3264, "p99": 0.4728, "p999": 1.3885},
 "unsafe_turn_detection": {"precision": 1.0, "recall": 0.8676},
 "environment": {"python": "3.11.11", "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.36",
                 "cpu_count": 12, "workers": 8},
@@ -343,7 +343,7 @@ overhead, so the reference run keeps output inside the container.
 ```
 </details>
 
-**Average vs peak.** 100k calls/day averages 1.16 calls/s; the batch audit sustains ~4,700
+**Average vs peak.** 100k calls/day averages 1.16 calls/s; the batch audit sustains ~5,200
 calls/s, so even if a whole day's traffic arrived in one burst it would be audited in about
 20 s. That is *batch throughput*: it does not measure latency under a live burst, because
 there is no live ingest path (input is partitioned to disk first).
