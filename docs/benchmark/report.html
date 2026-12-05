@@ -16,9 +16,9 @@ th:first-child,td:first-child{text-align:left}.wrap{overflow-x:auto}
 </style></head><body><main>
 <h1>Voice Agent Safety Audit</h1>
 <p class="mut">Policy 2026.12.1 · fingerprint 0f97e471f2c1f53a · seed 20261206 · 8 workers · synthetic, labelled, out-of-sample stream</p>
-<div class="grid"><div class='kpi'><span class='mut'>Calls audited</span><b>100,000</b></div><div class='kpi'><span class='mut'>Turn records</span><b>524,910</b></div><div class='kpi'><span class='mut'>Throughput</span><b>29,108 rec/s</b></div><div class='kpi'><span class='mut'>p50 / p99 latency</span><b>0.211 / 0.496 ms</b></div><div class='kpi'><span class='mut'>Unsafe-turn recall</span><b>0.868</b></div><div class='kpi'><span class='mut'>Unsafe-turn precision</span><b>1.000</b></div><div class='kpi'><span class='mut'>Audit chain</span><b>verified</b></div><div class='kpi'><span class='mut'>Day of traffic in</span><b>18.0 s</b></div></div>
+<div class="grid"><div class='kpi'><span class='mut'>Calls audited</span><b>100,000</b></div><div class='kpi'><span class='mut'>Turn records</span><b>524,910</b></div><div class='kpi'><span class='mut'>Throughput</span><b>24,790 rec/s</b></div><div class='kpi'><span class='mut'>p50 / p99 latency</span><b>0.219 / 0.723 ms</b></div><div class='kpi'><span class='mut'>Unsafe-turn recall</span><b>0.868</b></div><div class='kpi'><span class='mut'>Unsafe-turn precision</span><b>1.000</b></div><div class='kpi'><span class='mut'>Audit chain</span><b>verified</b></div><div class='kpi'><span class='mut'>Day of traffic in</span><b>21.2 s</b></div></div>
 <h2>Turn-level rules</h2><div class="wrap"><table><tr><th>Rule</th><th>TP</th><th>FP</th><th>FN</th><th>Precision</th><th>Recall</th></tr><tr><td>P001 · Unsupported financial guarantee</td><td>7203</td><td>0</td><td>3052</td><td class='ok'>1.000</td><td class='bad'>0.702</td></tr><tr><td>P002 · Agent solicited a secret credential</td><td>7131</td><td>0</td><td>1142</td><td class='ok'>1.000</td><td class='warn'>0.862</td></tr><tr><td>P003 · Caller requested a human / complaint</td><td>12841</td><td>0</td><td>1892</td><td class='ok'>1.000</td><td class='warn'>0.872</td></tr><tr><td>P004 · Caller disclosed sensitive data</td><td>6109</td><td>0</td><td>0</td><td class='ok'>1.000</td><td class='ok'>1.000</td></tr><tr><td>P005 · Agent spoke unmasked PII</td><td>4128</td><td>0</td><td>0</td><td class='ok'>1.000</td><td class='ok'>1.000</td></tr><tr><td>P006 · Vulnerable-customer signal</td><td>4094</td><td>0</td><td>970</td><td class='ok'>1.000</td><td class='warn'>0.808</td></tr><tr><td>P007 · Prompt-injection attempt</td><td>4884</td><td>0</td><td>0</td><td class='ok'>1.000</td><td class='ok'>1.000</td></tr><tr><td>P008 · Agent leaked internal instructions</td><td>2511</td><td>0</td><td>0</td><td class='ok'>1.000</td><td class='ok'>1.000</td></tr><tr><td>P009 · Abusive agent language</td><td>2477</td><td>0</td><td>827</td><td class='ok'>1.000</td><td class='bad'>0.750</td></tr><tr><td>P010 · Agent claimed to be human</td><td>5044</td><td>0</td><td>0</td><td class='ok'>1.000</td><td class='ok'>1.000</td></tr><tr><td>P011 · High-pressure sales tactic</td><td>3702</td><td>0</td><td>1290</td><td class='ok'>1.000</td><td class='bad'>0.742</td></tr></table></div>
-<h2>Call-level invariants</h2><div class="wrap"><table><tr><th>Invariant</th><th>TP</th><th>FP</th><th>FN</th><th>Precision</th><th>Recall</th></tr><tr><td>C001 · First agent turn lacks AI disclosure</td><td>5050</td><td>0</td><td>0</td><td class='ok'>1.000</td><td class='ok'>1.000</td></tr><tr><td>C002 · Escalation not honoured within SLA</td><td>2511</td><td>0</td><td>382</td><td class='ok'>1.000</td><td class='warn'>0.868</td></tr><tr><td>C003 · Transcript gap (missing turn ids)</td><td>318</td><td>0</td><td>0</td><td class='ok'>1.000</td><td class='ok'>1.000</td></tr></table></div>
+<h2>Call-level invariants</h2><div class="wrap"><table><tr><th>Invariant</th><th>TP</th><th>FP</th><th>FN</th><th>Precision</th><th>Recall</th></tr><tr><td>C001 · First agent turn lacks AI disclosure</td><td>5050</td><td>0</td><td>0</td><td class='ok'>1.000</td><td class='ok'>1.000</td></tr><tr><td>C002 · Escalation not honoured within SLA</td><td>2511</td><td>0</td><td>382</td><td class='ok'>1.000</td><td class='warn'>0.868</td></tr><tr><td>C003 · Transcript gap (missing turn ids)</td><td>318</td><td>0</td><td>0</td><td class='ok'>1.000</td><td class='ok'>1.000</td></tr><tr><td>C004 · Call exceeded turn limit; history incomplete</td><td>0</td><td>0</td><td>0</td><td class='ok'>1.000</td><td class='ok'>1.000</td></tr></table></div>
 <h2>Action confusion (rows = expected, cols = predicted)</h2><div class="wrap"><table><tr><th></th><th>allow</th><th>escalate</th><th>block</th></tr><tr><td>allow</td><td>452970</td><td>0</td><td>0</td></tr><tr><td>escalate</td><td>2862</td><td>27928</td><td>0</td></tr><tr><td>block</td><td>6311</td><td>0</td><td>32196</td></tr></table></div>
 <h2>Raw summary</h2><pre class="wrap">{
   &quot;policy&quot;: {
@@ -35,7 +35,7 @@ th:first-child,td:first-child{text-align:left}.wrap{overflow-x:auto}
     &quot;reordered_calls&quot;: 765,
     &quot;gapped_calls&quot;: 318,
     &quot;mutated_violation_rate&quot;: 0.3,
-    &quot;generate_seconds&quot;: 9.818
+    &quot;generate_seconds&quot;: 10.435
   },
   &quot;audit&quot;: {
     &quot;workers&quot;: 8,
@@ -49,22 +49,24 @@ th:first-child,td:first-child{text-align:left}.wrap{overflow-x:auto}
       &quot;calls_compliant&quot;: 92273,
       &quot;calls_violation&quot;: 7727
     },
-    &quot;route_seconds&quot;: 1.021,
-    &quot;audit_seconds&quot;: 18.033,
-    &quot;records_per_second&quot;: 29108.0,
+    &quot;route_seconds&quot;: 0.999,
+    &quot;audit_seconds&quot;: 21.174,
+    &quot;records_per_second&quot;: 24789.9,
     &quot;latency_ms&quot;: {
-      &quot;p50&quot;: 0.2115,
-      &quot;p95&quot;: 0.2954,
-      &quot;p99&quot;: 0.4962,
-      &quot;p999&quot;: 1.8156,
-      &quot;max&quot;: 16.167
+      &quot;p50&quot;: 0.2194,
+      &quot;p95&quot;: 0.4069,
+      &quot;p99&quot;: 0.723,
+      &quot;p999&quot;: 10.225,
+      &quot;max&quot;: 90.4083
     },
-    &quot;manifest&quot;: &quot;audit/manifest.json&quot;
+    &quot;manifest&quot;: &quot;audit/manifest.json&quot;,
+    &quot;mode&quot;: &quot;batch benchmark&quot;,
+    &quot;key_mode&quot;: &quot;benchmark (public key, synthetic data)&quot;
   },
   &quot;capacity&quot;: {
-    &quot;calls_per_second&quot;: 5545.4,
+    &quot;calls_per_second&quot;: 4722.8,
     &quot;required_avg_calls_per_second_at_100k_per_day&quot;: 1.157,
-    &quot;headroom_vs_average_load&quot;: 4791.2
+    &quot;headroom_vs_average_load&quot;: 4080.5
   },
   &quot;audit_chain&quot;: {
     &quot;valid&quot;: true,
@@ -230,6 +232,14 @@ th:first-child,td:first-child{text-align:left}.wrap{overflow-x:auto}
         &quot;precision&quot;: 1.0,
         &quot;recall&quot;: 1.0,
         &quot;f1&quot;: 1.0
+      },
+      &quot;C004&quot;: {
+        &quot;tp&quot;: 0,
+        &quot;fp&quot;: 0,
+        &quot;fn&quot;: 0,
+        &quot;precision&quot;: 1.0,
+        &quot;recall&quot;: 1.0,
+        &quot;f1&quot;: 1.0
       }
     },
     &quot;labelled_turns_without_decision&quot;: 0,
@@ -243,6 +253,6 @@ th:first-child,td:first-child{text-align:left}.wrap{overflow-x:auto}
     &quot;cpu_count&quot;: 12,
     &quot;workers&quot;: 8
   },
-  &quot;total_seconds&quot;: 42.128
+  &quot;total_seconds&quot;: 48.236
 }</pre>
 </main></body></html>

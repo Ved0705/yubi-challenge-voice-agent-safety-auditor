@@ -13,7 +13,7 @@
     "reordered_calls": 765,
     "gapped_calls": 318,
     "mutated_violation_rate": 0.3,
-    "generate_seconds": 9.818
+    "generate_seconds": 10.435
   },
   "audit": {
     "workers": 8,
@@ -27,22 +27,24 @@
       "calls_compliant": 92273,
       "calls_violation": 7727
     },
-    "route_seconds": 1.021,
-    "audit_seconds": 18.033,
-    "records_per_second": 29108.0,
+    "route_seconds": 0.999,
+    "audit_seconds": 21.174,
+    "records_per_second": 24789.9,
     "latency_ms": {
-      "p50": 0.2115,
-      "p95": 0.2954,
-      "p99": 0.4962,
-      "p999": 1.8156,
-      "max": 16.167
+      "p50": 0.2194,
+      "p95": 0.4069,
+      "p99": 0.723,
+      "p999": 10.225,
+      "max": 90.4083
     },
-    "manifest": "audit/manifest.json"
+    "manifest": "audit/manifest.json",
+    "mode": "batch benchmark",
+    "key_mode": "benchmark (public key, synthetic data)"
   },
   "capacity": {
-    "calls_per_second": 5545.4,
+    "calls_per_second": 4722.8,
     "required_avg_calls_per_second_at_100k_per_day": 1.157,
-    "headroom_vs_average_load": 4791.2
+    "headroom_vs_average_load": 4080.5
   },
   "audit_chain": {
     "valid": true,
@@ -208,6 +210,14 @@
         "precision": 1.0,
         "recall": 1.0,
         "f1": 1.0
+      },
+      "C004": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
       }
     },
     "labelled_turns_without_decision": 0,
@@ -221,5 +231,5 @@
     "cpu_count": 12,
     "workers": 8
   },
-  "total_seconds": 42.128
+  "total_seconds": 48.236
 }
