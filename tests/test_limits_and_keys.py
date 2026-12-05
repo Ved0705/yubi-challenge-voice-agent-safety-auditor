@@ -116,3 +116,27 @@ class AuditKeyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CliKeyPathTests(unittest.TestCase):
+    """The real-data CLI path must refuse to run, and write nothing, without a valid key."""
+
+    def _audit(self, env_value):
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from src import cli
+        fixture = Path(__file__).with_name("fixtures") / "sample_calls.jsonl"
+        env = {k: v for k, v in os.environ.items() if k != "YUBI_AUDIT_KEY"}
+        if env_value is not None:
+            env["YUBI_AUDIT_KEY"] = env_value
+        with tempfile.TemporaryDirectory() as out, mock.patch.dict(os.environ, env, clear=True):
+            code = cli.main(["audit", str(fixture), "--workers", "1", "--out", out])
+            return code, list(Path(out).iterdir())
+
+    def test_missing_key_exits_2_and_writes_nothing(self):
+        self.assertEqual(self._audit(None), (2, []))
+
+    def test_weak_key_exits_2_and_writes_nothing(self):
+        self.assertEqual(self._audit("short"), (2, []))

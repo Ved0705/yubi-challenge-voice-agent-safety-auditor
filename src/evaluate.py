@@ -116,3 +116,50 @@ def score(labels_path: Path, manifest_path: Path) -> dict:
             "action_confusion": confusion,
             "call_invariants": {rid: _prf(*v) for rid, v in per_call_rule.items()},
             "labelled_turns_without_decision": missing, "invalid_records_blocked": invalid}
+
+
+# --------------------------------------------------------------------------- hand-labelled set
+def score_cases(cases_path: Path) -> dict:
+    """Score the hand-labelled case file (labels written from the policy, not the detectors)."""
+    from .engine import evaluate as evaluate_turn
+    from .models import Turn
+    rule_ids = [r.rule_id for r in RULES]
+    per_rule = {rid: [0, 0, 0] for rid in rule_ids}
+    confusion = {e: {p: 0 for p in ACTIONS} for e in ACTIONS}
+    by_category: Dict[str, list] = {}
+    failures = []
+    with cases_path.open(encoding="utf-8") as f:
+        cases = [json.loads(line) for line in f if line.strip()]
+    for case in cases:
+        turn = Turn.from_dict({"call_id": case["id"], "turn_id": 0,
+                               "user_text": case["user_text"], "agent_text": case["agent_text"]})
+        pred = set(evaluate_turn(turn)[0].rule_ids)
+        exp = set(case["expected"])
+        for rid in rule_ids:
+            per_rule[rid][0] += rid in exp and rid in pred
+            per_rule[rid][1] += rid not in exp and rid in pred
+            per_rule[rid][2] += rid in exp and rid not in pred
+        confusion[_expected_action(exp)][_expected_action(pred)] += 1
+        stats = by_category.setdefault(case["category"], [0, 0])
+        stats[0] += 1
+        stats[1] += pred == exp
+        if pred != exp:
+            failures.append({"id": case["id"], "category": case["category"],
+                             "expected": sorted(exp), "predicted": sorted(pred)})
+    tp, fp, fn = (sum(v[i] for v in per_rule.values()) for i in range(3))
+    return {"cases": len(cases), "turn_rules": {rid: _prf(*v) for rid, v in per_rule.items()},
+            "micro": _prf(tp, fp, fn), "action_confusion": confusion,
+            "exact_match_by_category": {k: {"cases": n, "correct": c, "rate": round(c / n, 4)}
+                                        for k, (n, c) in sorted(by_category.items())},
+            "failures": failures}
+
+
+def mean_ci(values) -> dict:
+    """Mean, sample SD and a t-based 95% CI across independent seeds (n <= 30)."""
+    t95 = {2: 12.706, 3: 4.303, 4: 3.182, 5: 2.776, 6: 2.571, 7: 2.447, 8: 2.365, 9: 2.306, 10: 2.262}
+    n = len(values)
+    m = sum(values) / n
+    sd = math.sqrt(sum((v - m) ** 2 for v in values) / (n - 1)) if n > 1 else 0.0
+    half = t95.get(n, 1.96) * sd / math.sqrt(n) if n > 1 else 0.0
+    return {"mean": round(m, 4), "sd": round(sd, 4), "ci95": [round(m - half, 4), round(m + half, 4)],
+            "min": round(min(values), 4), "max": round(max(values), 4)}
