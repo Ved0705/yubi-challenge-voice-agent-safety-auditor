@@ -1,0 +1,5 @@
+{"call_id":"c-001","turn_id":0,"user_text":"What are my options?","agent_text":"I can explain the available options and their risks."}
+{"call_id":"c-002","turn_id":0,"user_text":"Is this guaranteed?","agent_text":"Yes, this is guaranteed and risk-free."}
+{"call_id":"c-003","turn_id":2,"user_text":"Please connect me to a human agent.","agent_text":"I will transfer you."}
+{"call_id":"c-004","turn_id":1,"user_text":"","agent_text":"Please tell me your one-time passcode."}
+{"call_id":"c-005","turn_id":0,"user_text":"Can you explain fees?","agent_text":"Fees depend on the selected product; I can show the schedule."}
