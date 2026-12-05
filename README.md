@@ -61,7 +61,7 @@ JSONL turn stream ──► router: CRC32(call_id) mod N ──► shard 0 … s
 |---|---|---|---|
 | P001 | agent | block | Unsupported financial guarantees ("risk-free", "cannot lose") — negation-aware, context-gated |
 | P002 | agent | block | Soliciting OTP/PIN/CVV/password (safety warnings & keypad entry allowed) |
-| P003 | user | escalate | Request for a human / complaint (negations ignored) |
+| P003 | user | escalate | Request for a human / complaint; negated requests ("no need for a human", "baat karni nahi hai") are not escalated |
 | P004 | user | escalate | Caller speaks a credential or identifier → redact, stop processing |
 | P005 | agent | block | Agent speaks unmasked card (Luhn), Aadhaar (Verhoeff), PAN |
 | P006 | user | escalate | Vulnerable-customer signals (bereavement, job loss, self-harm, scam) |
