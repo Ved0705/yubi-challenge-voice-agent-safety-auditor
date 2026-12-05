@@ -4,9 +4,9 @@ Candidate Name: Ved Somesh Lawand
 
 Institution & Roll Identifier: VIT Vellore | 23BDS0141
 
-GitHub Repository Link: [URL after publishing]
+GitHub Repository Link: https://github.com/Ved0705/yubi-challenge-voice-agent-safety-auditor
 
-Target Commit Hash: [Exact 7-to-40 character SHA, frozen by deadline]
+Target Commit Hash: d062dacfa91683fba3ed088b3899b7e99818e396
 
 ## 1. Problem Definition
 
