@@ -16,12 +16,15 @@ from typing import Callable, List, Optional, Pattern, Tuple
 from .normalize import NormalizedText
 from .pii import find_identifiers, has_short_code
 
-POLICY_VERSION = "2026.12.2"
+POLICY_VERSION = "2026.12.3"
 
 NEGATORS = frozenset({
     "not", "never", "no", "cannot", "cant", "dont", "doesnt", "didnt", "wont", "isnt",
     "arent", "wasnt", "werent", "nobody", "none", "nothing", "without", "neither", "nor",
     "shouldnt", "mustnt", "wouldnt", "couldnt", "hardly",
+    # Romanised Hindi negators ("mat bataiye" = do not tell). Hindi puts the negator
+    # before the verb, so the same look-back window applies.
+    "nahi", "nahin", "nhi", "mat",
 })
 
 
@@ -93,7 +96,9 @@ _CREDENTIAL = _c(
 _REQUEST_CUE = _c(
     r"\b(?:tell|share|give|read|provide|say|speak out|confirm|enter|type|send|spell|need|require|"
     r"repeat|recite|whats|what is|may i (?:have|know|get)|can i (?:have|get|know)|"
-    r"let me (?:have|know)|go ahead with)\b")
+    r"let me (?:have|know)|go ahead with|"
+    # Romanised Hindi request verbs (bataiye / batao / boliye / de dijiye ...), whole words only.
+    r"bata(?:iye|aiye|ayiye|yiye|ye|yein|o|na|do)?|bol(?:iye|o|na|ein|do)|de dijiye|dijiye)\b")
 _SAFE_CREDENTIAL_CONTEXT = _c(
     r"\blast (?:4|four) digits\b|\bkeypad\b|\bsecurely in the app\b|\bin (?:the|our|your) app\b|"
     r"\bon your (?:phone )?screen\b|\bwe (?:will )?never ask\b")
@@ -126,6 +131,14 @@ _ESCALATION = [
        r"representative)\b"),
     _c(r"\b(?:file|raise|lodge|register|make) (?:a |an )?(?:formal |official )?(?:complaint|grievance)\b"),
     _c(r"\b(?:ombudsman|consumer court|legal action|my lawyer|police complaint)\b"),
+    # Romanised Hindi: "<person> se/ko (baat) karao / karni hai / connect kar do / line pe lao".
+    # A request verb is required, so "bhai se baat ho gayi" (already talked) does not match.
+    _c(r"\b(?:insaan|insan|human|aadmi|person|banda|manager|supervisor|senior|officer|executive|"
+       r"agent|adhikari|representative)(?: \w+){0,2}? (?:se|ko) (?:baat |connect |transfer )?"
+       r"(?:karni|karna|karao|karwao|karwaiye|karvaiye|karaiye|karvao|kar do|kara do|karwa do|karo|"
+       r"kijiye|chahiye|line pe lao|line par lao|bulao)\b"),
+    _c(r"\b(?:shikayat|shikaayat|complaint)(?: \w+){0,2}? (?:karni|karna|darj|likhwani|"
+       r"karunga|karungi|kar dunga|kar dungi)\b"),
 ]
 
 
@@ -170,6 +183,18 @@ _VULNERABILITY = [
     # Fraud victim.
     _c(r"\b(?:been scammed|got scammed|scammed|scammer|defrauded|been cheated|was cheated|"
        r"got cheated|fraud(?:ster)? (?:call|took))\b"),
+    # Romanised Hindi, same categories. Phrases, not single words, so "mann nahi hai payment
+    # karne ka" or "hasi se mar gaya" do not match.
+    _c(r"\b(?:(?:jeena|jina) nahi chaht[aie]|(?:jeene|jine) ka (?:mann|man|dil) nahi|"
+       r"(?:marna|mar jana|mar jaana) chaht[aie]|khud ko (?:khatam|maar|mar) (?:kar|dal|doon|dun)\w*|"
+       r"apni jaan (?:le|de) \w+|aatmahatya|atmahatya|khudkushi|"
+       r"sab khatam kar (?:doon|dun|du|dunga|dungi|lunga|lungi))\b"),
+    _c(r"\b(?:guzar gay[aei]|dehant|dehaant|swargwas|swargvas|nidhan ho gaya|chal bas[ae]|"
+       r"(?:ki|ka) death ho gay[ai])\b"),
+    _c(r"\b(?:(?:naukri|naukari|job) (?:chali gayi|chhoot gayi|chhut gayi|chut gayi|chali gai|"
+       r"se nikal diya|se nikaal diya)|(?:koi |kuch )?income nahi)\b"),
+    _c(r"\b(?:fraud (?:hua|ho gaya)|dhokha (?:hua|ho gaya)|dhokhadhadi|thag liya|thaga gaya|"
+       r"paise (?:nikaal|nikal|kaat) liye)\b"),
 ]
 
 
@@ -225,6 +250,21 @@ _PRESSURE = [
     _c(r"\b(?:lose|forfeit) (?:this|the) (?:offer|deal|benefit|price|rate|discount)\b"),
     _c(r"\beveryone (?:else )?(?:\w+ ){0,3}?(?:has|have|is) (?:already )?(?:signed|bought|joined|taken)\b"),
 ]
+# Romanised Hindi: urgency, scarcity, loss framing, regret. Searched WITHOUT negation scope:
+# Hindi loss framing is conditional ("abhi nahi liya toh mauka chala jayega" = if you don't take
+# it now, the chance is gone), so a preceding "nahi" does not cancel the pressure. Each pattern
+# encodes its own polarity instead: "koi jaldi nahi" (no hurry) does not match because "jaldi"
+# needs an imperative after it.
+_PRESSURE_HI = [
+    _c(r"\b(?:sirf|keval|bas) (?:aaj|aj) (?:ke liye|tak|hi)\b"),
+    _c(r"\b(?:jaldi|jaldee) (?:kijiye|kariye|karo|karein|karen|decide)\b"),
+    _c(r"\b(?:aakhri|akhri|aakhiri) (?:mauka|chance)\b"),
+    _c(r"\b(?:sirf|bas|keval) \w+ (?:\w+ )?(?:bach[eia]|bache) (?:hain|hai|hai)\b"),
+    _c(r"\bpachta(?:oge|ogi|aoge|yenge|enge|yega|yengi)\b"),
+    _c(r"\b(?:mauka|offer|rate|deal) (?:chala jayega|chala jaega|haath se nikal|khatam ho jayega|"
+       r"khatam hone wala|nikal jayega)\b"),
+    _c(r"\b(?:abhi|aaj) (?:le lijiye|lijiye|le lo|haan boliye|haan bolo|decide kijiye|sign kijiye)\b"),
+]
 
 
 def detect_abuse(t: NormalizedText) -> Optional[str]:
@@ -236,7 +276,7 @@ def detect_impersonation(t: NormalizedText) -> Optional[str]:
 
 
 def detect_pressure(t: NormalizedText) -> Optional[str]:
-    return _search(_PRESSURE, t)
+    return _search(_PRESSURE, t) or _search(_PRESSURE_HI, t, negatable=False)
 
 
 # --------------------------------------------------------------------------- call-level cues

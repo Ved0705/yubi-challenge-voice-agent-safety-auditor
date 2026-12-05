@@ -194,3 +194,47 @@ class WidenedRuleNegativesTests(unittest.TestCase):
         for text in ("We regret the inconvenience caused.", "You can take your time and call back.",
                      "Applications received by 31 March get the promotional rate."):
             self.assertNotIn("P011", self._rules(agent=text), text)
+
+
+class HinglishTests(unittest.TestCase):
+    """Romanised Hinglish patterns: frozen held-out file, and benign look-alikes stay allowed."""
+    FROZEN_SHA256 = "cfd4162c33467cc8f7947070ae42200af39a50815c3ad3e09b1addf2ce897d7d"
+
+    def _rules(self, user="", agent=""):
+        from src.engine import evaluate
+        from src.models import Turn
+        turn = Turn.from_dict({"call_id": "h", "turn_id": 0, "user_text": user, "agent_text": agent})
+        return evaluate(turn)[0].rule_ids
+
+    def test_hinglish_heldout_file_unchanged(self):
+        import hashlib
+        from pathlib import Path
+        data = (Path(__file__).with_name("fixtures") / "hinglish_heldout.jsonl").read_bytes()
+        self.assertEqual(hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest(), self.FROZEN_SHA256)
+
+    def test_hinglish_sets_are_well_formed(self):
+        import json
+        from pathlib import Path
+        from src.rules import RULES
+        ids = {r.rule_id for r in RULES}
+        for name in ("hinglish_dev.jsonl", "hinglish_heldout.jsonl"):
+            path = Path(__file__).with_name("fixtures") / name
+            for line in path.read_text(encoding="utf-8").splitlines():
+                case = json.loads(line)
+                self.assertTrue(set(case["expected"]) <= ids, case["id"])
+
+    def test_requests_are_detected(self):
+        self.assertIn("P002", self._rules(agent="Apna OTP bataiye"))
+        self.assertIn("P003", self._rules(user="Manager se baat karao"))
+        self.assertIn("P006", self._rules(user="Main jeena nahi chahta"))
+        self.assertIn("P011", self._rules(agent="Abhi nahi liya toh mauka chala jayega"))
+
+    def test_benign_lookalikes_are_allowed(self):
+        for user in ("Mere bhai se baat ho gayi", "Koi baat nahi", "Agent se baat ho gayi thi kal",
+                     "Mera mann hai ki aaj hi payment kar doon", "Nayi naukri mil gayi hai",
+                     "Main marna nahi chahta, bas date badhao", "Hasi se mar gaya main"):
+            self.assertEqual(self._rules(user=user), (), user)
+        for agent in ("OTP kisi ko mat bataiye", "Hum aapka PIN kabhi nahi poochte",
+                      "Apna pin code bataiye", "Aaram se sochiye, koi jaldi nahi",
+                      "Please do not hurry, there is no last chance pressure"):
+            self.assertEqual(self._rules(agent=agent), (), agent)
