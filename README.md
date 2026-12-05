@@ -13,15 +13,12 @@ Standard library only (CPython ≥ 3.8; pinned `python:3.11.11-slim-bookworm` in
 ## One-command run
 
 ```bash
-make run
+docker compose run --build --rm auditor
 ```
 
-Without `make` (e.g. Windows), the same two steps:
-
-```bash
-docker build -t yubi-voice-auditor .
-docker run --rm yubi-voice-auditor
-```
+One command on any OS with Docker (Linux, macOS, Windows PowerShell or cmd); Compose ships with
+Docker Desktop and Docker Engine. Equivalent alternatives: `make run`, or
+`docker build -t yubi-voice-auditor .` followed by `docker run --rm yubi-voice-auditor`.
 
 Builds the pinned image (the **entire test suite runs during the build**, so a broken
 invariant fails the build), then generates a labelled, adversarial day of 100,000 calls
@@ -154,7 +151,8 @@ src/evaluate.py    precision/recall/F1, confusion matrix, Wilson interval
 src/report.py      static HTML report       src/cli.py   entry points
 tests/             test_rules, test_engine, test_audit, test_invariants (property-style + pipeline), test_limits_and_keys
 tests/fixtures/sample_calls.jsonl   hand-written stream exercising every rule and fault
-Makefile           `make run`: one-command Docker build (runs all tests) + full audit
+compose.yaml       `docker compose run --build --rm auditor`: one-command build (runs all tests) + full audit
+Makefile           `make run`: the same via make
 ```
 
 ## Evaluation and benchmark results

@@ -1,0 +1,8 @@
+# One-command run on any OS with Docker (Linux, macOS, Windows PowerShell/cmd):
+#   docker compose run --build --rm auditor
+# Builds the digest-pinned image (all tests run during the build), then audits a
+# full synthetic day of 100,000 calls end to end and prints the results.
+services:
+  auditor:
+    build: .
+    image: yubi-voice-auditor
