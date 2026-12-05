@@ -1,0 +1,61 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 860B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.11.11-slim-bookworm@sha256:081075da77b2b55c23c088251026fb69a7b2bf92471e491ff5fd75c192fd38e5
+#2 ...
+
+#3 [auth] library/python:pull token for registry-1.docker.io
+#3 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.11.11-slim-bookworm@sha256:081075da77b2b55c23c088251026fb69a7b2bf92471e491ff5fd75c192fd38e5
+#2 DONE 1.6s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 94B done
+#4 DONE 0.0s
+
+#5 [1/7] FROM docker.io/library/python:3.11.11-slim-bookworm@sha256:081075da77b2b55c23c088251026fb69a7b2bf92471e491ff5fd75c192fd38e5
+#5 resolve docker.io/library/python:3.11.11-slim-bookworm@sha256:081075da77b2b55c23c088251026fb69a7b2bf92471e491ff5fd75c192fd38e5 0.0s done
+#5 DONE 0.0s
+
+#6 [2/7] WORKDIR /app
+#6 CACHED
+
+#7 [internal] load build context
+#7 transferring context: 816B done
+#7 DONE 0.0s
+
+#8 [3/7] COPY pyproject.toml requirements.txt ./
+#8 DONE 0.1s
+
+#9 [4/7] COPY src ./src
+#9 DONE 0.1s
+
+#10 [5/7] COPY tests ./tests
+#10 DONE 0.1s
+
+#11 [6/7] COPY data ./data
+#11 DONE 0.1s
+
+#12 [7/7] RUN python -m unittest discover -s tests -t .  && useradd --create-home --uid 10001 auditor  && mkdir -p /app/out && chown auditor:auditor /app/out
+#12 0.524 .........................................................
+#12 4.024 ----------------------------------------------------------------------
+#12 4.024 Ran 57 tests in 3.500s
+#12 4.024 
+#12 4.024 OK
+#12 DONE 4.1s
+
+#13 exporting to image
+#13 exporting layers
+#13 exporting layers 0.4s done
+#13 exporting manifest sha256:a142d7738f0e96d904f60a45356d0d26b11f4e1f13898054fcaf6fdc8c848751 0.0s done
+#13 exporting config sha256:354ed49cc966e3635fa3b47b83900c36a0487a2d8c492b78c93053add067c118 0.0s done
+#13 exporting attestation manifest sha256:43ce1f5edd693b67eea155c3a82052c05dd64a33dd7f08231c74817d3a17d542 0.0s done
+#13 exporting manifest list sha256:ff79a2f7c77708342bd92f5170a2255bee113825f855c1b0548e518c23e4ab54 0.0s done
+#13 naming to docker.io/library/yubi-voice-auditor:latest
+#13 naming to docker.io/library/yubi-voice-auditor:latest done
+#13 unpacking to docker.io/library/yubi-voice-auditor:latest 0.1s done
+#13 DONE 0.7s

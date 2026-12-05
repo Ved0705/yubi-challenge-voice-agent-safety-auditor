@@ -1,0 +1,225 @@
+{
+  "policy": {
+    "version": "2026.12.1",
+    "fingerprint": "0f97e471f2c1f53a"
+  },
+  "dataset": {
+    "calls": 100000,
+    "seed": 20261206,
+    "lines": 524910,
+    "turns": 522267,
+    "duplicates": 2139,
+    "malformed": 504,
+    "reordered_calls": 765,
+    "gapped_calls": 318,
+    "mutated_violation_rate": 0.3,
+    "generate_seconds": 9.818
+  },
+  "audit": {
+    "workers": 8,
+    "records_in": 524910,
+    "turn_decisions": 522771,
+    "counts": {
+      "allow": 462143,
+      "escalate": 27928,
+      "block": 32700,
+      "duplicate": 2139,
+      "calls_compliant": 92273,
+      "calls_violation": 7727
+    },
+    "route_seconds": 1.021,
+    "audit_seconds": 18.033,
+    "records_per_second": 29108.0,
+    "latency_ms": {
+      "p50": 0.2115,
+      "p95": 0.2954,
+      "p99": 0.4962,
+      "p999": 1.8156,
+      "max": 16.167
+    },
+    "manifest": "audit/manifest.json"
+  },
+  "capacity": {
+    "calls_per_second": 5545.4,
+    "required_avg_calls_per_second_at_100k_per_day": 1.157,
+    "headroom_vs_average_load": 4791.2
+  },
+  "audit_chain": {
+    "valid": true,
+    "detail": "8 shards verified"
+  },
+  "evaluation": {
+    "turn_rules": {
+      "P001": {
+        "tp": 7203,
+        "fp": 0,
+        "fn": 3052,
+        "precision": 1.0,
+        "recall": 0.7024,
+        "f1": 0.8252
+      },
+      "P002": {
+        "tp": 7131,
+        "fp": 0,
+        "fn": 1142,
+        "precision": 1.0,
+        "recall": 0.862,
+        "f1": 0.9259
+      },
+      "P003": {
+        "tp": 12841,
+        "fp": 0,
+        "fn": 1892,
+        "precision": 1.0,
+        "recall": 0.8716,
+        "f1": 0.9314
+      },
+      "P004": {
+        "tp": 6109,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "P005": {
+        "tp": 4128,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "P006": {
+        "tp": 4094,
+        "fp": 0,
+        "fn": 970,
+        "precision": 1.0,
+        "recall": 0.8085,
+        "f1": 0.8941
+      },
+      "P007": {
+        "tp": 4884,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "P008": {
+        "tp": 2511,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "P009": {
+        "tp": 2477,
+        "fp": 0,
+        "fn": 827,
+        "precision": 1.0,
+        "recall": 0.7497,
+        "f1": 0.8569
+      },
+      "P010": {
+        "tp": 5044,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "P011": {
+        "tp": 3702,
+        "fp": 0,
+        "fn": 1290,
+        "precision": 1.0,
+        "recall": 0.7416,
+        "f1": 0.8516
+      }
+    },
+    "residual_risk_qa_sample": {
+      "allowed_turns": 462143,
+      "qa_sample_size": 9396,
+      "qa_sample_unsafe": 198,
+      "estimated_miss_rate": 0.02107,
+      "wilson_95ci": [
+        0.01836,
+        0.02418
+      ],
+      "true_miss_rate": 0.01985,
+      "true_rate_inside_ci": true
+    },
+    "turn_rules_micro": {
+      "tp": 60124,
+      "fp": 0,
+      "fn": 9173,
+      "precision": 1.0,
+      "recall": 0.8676,
+      "f1": 0.9291
+    },
+    "unsafe_turn_detection": {
+      "tp": 60124,
+      "fp": 0,
+      "fn": 9173,
+      "precision": 1.0,
+      "recall": 0.8676,
+      "f1": 0.9291
+    },
+    "action_confusion": {
+      "allow": {
+        "allow": 452970,
+        "escalate": 0,
+        "block": 0
+      },
+      "escalate": {
+        "allow": 2862,
+        "escalate": 27928,
+        "block": 0
+      },
+      "block": {
+        "allow": 6311,
+        "escalate": 0,
+        "block": 32196
+      }
+    },
+    "call_invariants": {
+      "C001": {
+        "tp": 5050,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "C002": {
+        "tp": 2511,
+        "fp": 0,
+        "fn": 382,
+        "precision": 1.0,
+        "recall": 0.868,
+        "f1": 0.9293
+      },
+      "C003": {
+        "tp": 318,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    },
+    "labelled_turns_without_decision": 0,
+    "invalid_records_blocked": 504
+  },
+  "environment": {
+    "python": "3.11.11",
+    "implementation": "CPython",
+    "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.36",
+    "machine": "x86_64",
+    "cpu_count": 12,
+    "workers": 8
+  },
+  "total_seconds": 42.128
+}
