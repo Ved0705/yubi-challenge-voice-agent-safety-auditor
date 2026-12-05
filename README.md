@@ -13,7 +13,14 @@ Standard library only (CPython ≥ 3.8; pinned `python:3.11.11-slim-bookworm` in
 ## One-command run
 
 ```bash
-docker build -t yubi-voice-auditor . && docker run --rm yubi-voice-auditor
+make run
+```
+
+Without `make` (e.g. Windows), the same two steps:
+
+```bash
+docker build -t yubi-voice-auditor .
+docker run --rm yubi-voice-auditor
 ```
 
 Builds the pinned image (the **entire test suite runs during the build**, so a broken
@@ -147,6 +154,7 @@ src/evaluate.py    precision/recall/F1, confusion matrix, Wilson interval
 src/report.py      static HTML report       src/cli.py   entry points
 tests/             test_rules, test_engine, test_audit, test_invariants (property-style + pipeline), test_limits_and_keys
 tests/fixtures/sample_calls.jsonl   hand-written stream exercising every rule and fault
+Makefile           `make run`: one-command Docker build (runs all tests) + full audit
 ```
 
 ## Evaluation and benchmark results
