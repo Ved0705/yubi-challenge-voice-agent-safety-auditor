@@ -6,7 +6,7 @@
 
 **GitHub Repository Link:** https://github.com/Ved0705/yubi-challenge-voice-agent-safety-auditor
 
-**Target Commit Hash:** `2f6f844cf9653718c5ecb0c959fe5e5bd7a3e154`
+**Target Commit Hash:** `bf1b08b1fe6bfa4049f81a411b3fd79698732163`
 
 ## 1. Problem Definition
 At 100k calls/day humans cannot review every call. We need a continuous, reproducible auditor that flags violations per turn and per call, survives adversarial text and faulty streams, proves its log is unaltered, and quantifies what it misses.
