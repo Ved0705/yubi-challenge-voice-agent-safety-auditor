@@ -20,12 +20,12 @@ Builds the pinned image (the **entire test suite runs during the build**, so a b
 invariant fails the build), then generates a labelled, adversarial day of 100,000 calls
 (~525k turn records), audits it on parallel shards, verifies the hash chains, scores
 precision/recall against ground truth, and prints the results. The whole pipeline took
-48.3 s inside the container in the reference run (budget: 3 min).
+46.5 s inside the container in the reference run (budget: 3 min).
 
 Without Docker:
 
 ```bash
-python -m unittest discover -s tests -t . -v     # 78 unit / edge / adversarial / invariant tests
+python -m unittest discover -s tests -t . -v     # 82 unit / edge / adversarial / invariant tests
 python -m src.cli run                             # full 100k-call batch benchmark (synthetic data)
 python -m src.cli run --calls 5000 --seed 42      # any out-of-sample seed / size
 python -m src.cli audit tests/fixtures/sample_calls.jsonl --benchmark-key   # sample data, public key
@@ -33,6 +33,8 @@ python -m src.cli audit real_calls.jsonl          # real data: requires YUBI_AUD
 python -m src.cli verify out/audit/manifest.json  # re-verify the audit log
 python -m src.cli eval-cases                      # hand-labelled development set (80 turns)
 python -m src.cli eval-cases tests/fixtures/heldout_eval.jsonl   # frozen held-out set (40 turns)
+python -m src.cli eval-cases tests/fixtures/hinglish_heldout.jsonl   # frozen Hinglish held-out (52)
+python -m src.cli eval-cases tests/fixtures/hinglish_dev.jsonl       # Hinglish development set (38)
 python -m src.cli seeds --calls 20000 --seeds 11,22,33,44,55   # multi-seed synthetic benchmark
 ```
 
@@ -175,7 +177,7 @@ changed, scored once on the old rules and once on the new ones, and not used to 
 to live anymore". Both lexicons were widened by policy category rather than by failed case:
 self-harm, bereavement, income loss, diagnosed illness and fraud victims for P006; urgency,
 scarcity, loss framing, regret and social proof for P011. Hindi/Hinglish phrases were
-deliberately not added (a documented gap). Product words ("cancer cover", "funeral plan",
+deliberately not added in this change (they came later, in 2026.12.3; see 1b). Product words ("cancer cover", "funeral plan",
 "hospital cash plan") are excluded and covered by regression tests.
 
 | Set | Policy | Micro P | Micro R | F1 | P006 R | P011 R | FP |
@@ -218,6 +220,66 @@ English. The held-out improvement is real evidence that the change generalises b
 cases that motivated it, but a set written by someone who has not seen the rules would be
 stronger.
 
+**After Hinglish support (policy 2026.12.3)** the English sets score: development R 0.898
+(P 0.978), held-out R 0.958 (P 1.000, 0 FP). Both rises come from their Hindi/Hinglish probes,
+which I had seen before writing the Hinglish patterns, so these two numbers are not clean
+held-out evidence for Hinglish; use the dedicated set below.
+
+### 1b. Romanised Hinglish
+
+**Supported patterns** (romanised Hindi/Hinglish only, mapped onto existing rules; no new policy
+categories):
+
+| Rule | Examples recognised |
+|---|---|
+| P002 agent asks for a credential | "apna OTP bataiye", "CVV boliye", "UPI PIN share kijiye"; negated "mat bataiye" is allowed |
+| P003 caller wants a human / complaint | "manager se baat karao", "kisi insaan se baat karni hai", "shikayat darj karni hai" |
+| P004 caller discloses a value | "mera OTP 482913 hai" (already worked: digits + credential word) |
+| P006 vulnerability | "jeena nahi chahta", "khud ko khatam kar lunga", "guzar gayi", "naukri chali gayi", "dhokha hua" |
+| P011 pressure | "sirf aaj ke liye", "jaldi kijiye", "aakhri mauka", "pachtayenge", "mauka chala jayega" |
+
+Design: whole phrases with common spelling variants (jeena/jina, chahta/chahti, karao/karwao),
+not single words, and a request verb is required where the policy is about a request, so
+"bhai se baat ho gayi", "mann hai ki payment kar doon" and "hasi se mar gaya" stay allowed.
+`nahi`, `nahin`, `nhi` and `mat` are negators. Hindi pressure is conditional ("abhi nahi liya toh
+mauka chala jayega"), so those patterns encode their own polarity instead of using negation
+scope. All benign look-alikes above are regression tests.
+
+**Process.** A 52-turn Hinglish held-out set (`tests/fixtures/hinglish_heldout.jsonl`, SHA-256
+`cfd4162c…`, checked by a test) was written from the policy and frozen **before** any Hinglish
+pattern existed, then scored once on the old rules and once at the end. Patterns were built
+against a separate 38-turn development set (`tests/fixtures/hinglish_dev.jsonl`, final R 1.000,
+P 1.000; development evidence only).
+
+| Hinglish held-out (52) | Micro P | Micro R | F1 | FP |
+|---|---|---|---|---|
+| Policy 2026.12.2 (before) | 1.000 | 0.097 | 0.177 | 0 |
+| **Policy 2026.12.3 (after)** | **1.000** | **0.806** | **0.893** | **0** |
+
+| Rule (after) | TP | FP | FN | P | R | F1 |
+|---|---|---|---|---|---|---|
+| P002 credential request | 5 | 0 | 2 | 1.00 | 0.71 | 0.83 |
+| P003 human / complaint | 6 | 0 | 1 | 1.00 | 0.86 | 0.92 |
+| P004 caller discloses | 2 | 0 | 2 | 1.00 | 0.50 | 0.67 |
+| P006 vulnerability | 7 | 0 | 1 | 1.00 | 0.88 | 0.93 |
+| P011 pressure | 5 | 0 | 0 | 1.00 | 1.00 | 1.00 |
+
+Exact match by category: negative 17/17, positive 21/22, ambiguous 4/5, adversarial 4/8.
+Action confusion (rows expected, columns predicted): allow 21/0/0, escalate 4/15/0, block 2/0/10.
+Misses (6), each with its cause:
+* 3 × **Devanagari script** ("मुझे किसी इंसान से बात करनी है", "मैं अब जीना नहीं चाहता", "अपना OTP
+  बताइए"): normalisation keeps Latin text only, so Devanagari is currently dropped and the turn
+  is allowed. This is the largest remaining gap; the fix is a Devanagari-to-Latin
+  transliteration step before canonicalisation.
+* **Hindi spoken digits** ("chaar aath do nau ek teen"): not converted; "do" (two) collides
+  with English "do", so this needs context-aware handling.
+* **"mera o t p 7 3 9 2 0 4 hai"**: a pre-existing normaliser issue (spaced letters followed by
+  spaced digits are collapsed together), which affects English too.
+* **"Jo code aaya hai woh confirm kar dijiye"** (ambiguous): an unnamed "code" is not treated as
+  a credential, the same choice as in English.
+
+Limits: one author, 52 turns, romanised only, no real ASR output. Not production validation.
+
 ### 2. Synthetic benchmark across five seeds
 
 `python -m src.cli seeds --calls 20000 --seeds 11,22,33,44,55`: 20,000 calls (~105k records) per
@@ -239,20 +301,20 @@ guide to unseen phrasing.
 ### 3. Full day: 100,000 calls (reference run)
 
 Docker, CPython 3.11.11, Linux/WSL2, 12 logical CPUs, 8 workers, seed 20261206, policy
-2026.12.2; 524,910 records. Reproduce with the one-command run above.
+2026.12.3; 524,910 records. Reproduce with the one-command run above.
 
 | Stage | Seconds |
 |---|---|
-| Generate (synthetic data + labels) | 12.1 |
+| Generate (synthetic data + labels) | 9.8 |
 | Route (partition to shard files) | 1.1 |
-| Audit (8 processes) | 19.6 (26,786 records/s, 5,103 calls/s) |
-| Verify hash chains | 7.5 |
-| Evaluate against labels | 7.8 |
-| **Total** | **48.3** |
+| Audit (8 processes) | 21.2 (24,729 records/s, 4,711 calls/s) |
+| Verify hash chains | 7.3 |
+| Evaluate against labels | 6.8 |
+| **Total** | **46.5** |
 
-Turn latency p50 / p95 / p99 / p99.9: 0.23 / 0.40 / 0.59 / 1.26 ms. Unsafe turns: precision
+Turn latency p50 / p95 / p99 / p99.9: 0.24 / 0.35 / 0.66 / 5.51 ms. Unsafe turns: precision
 1.000, recall 0.868; C001/C003/C004 P/R 1.000, C002 recall 0.868; all malformed lines blocked.
-Timing varies run to run (other runs: 45.0 s, 47.6 s, 48.2 s total); quality
+Timing varies run to run (other runs: 45.0 s, 47.6 s, 48.2 s, 48.3 s total; p99.9 ranged 1.3–10 ms); quality
 metrics are identical because the pipeline is deterministic. Runs that write output through a
 Windows bind mount (`docker run -v ...`) are much slower (~118 s) because of file-system
 overhead, so the reference run keeps output inside the container.
@@ -262,18 +324,18 @@ overhead, so the reference run keeps output inside the container.
 `docker build --no-cache --progress=plain -t yubi-voice-auditor .`
 
 ```
-#9 4.178 Ran 78 tests in 3.662s
-#9 4.178 OK
+#10 4.272 Ran 82 tests in 3.680s
+#10 4.272 OK
 ```
 
 `docker run --name yubi-run yubi-voice-auditor`, then `docker cp yubi-run:/app/out/summary.json .`
 
 ```json
-"policy": {"version": "2026.12.2", "fingerprint": "beacc0383116efb8"},
-"stage_seconds": {"generate": 12.089, "route": 1.142, "audit": 19.596, "verify": 7.491, "evaluate": 7.804},
-"total_seconds": 48.275,
-"records_per_second": 26786.0,
-"latency_ms": {"p50": 0.2276, "p95": 0.4038, "p99": 0.5941, "p999": 1.2587},
+"policy": {"version": "2026.12.3", "fingerprint": "6699ccac01eab78a"},
+"stage_seconds": {"generate": 9.846, "route": 1.114, "audit": 21.227, "verify": 7.317, "evaluate": 6.844},
+"total_seconds": 46.474,
+"records_per_second": 24728.5,
+"latency_ms": {"p50": 0.24, "p95": 0.351, "p99": 0.6567, "p999": 5.5141},
 "unsafe_turn_detection": {"precision": 1.0, "recall": 0.8676},
 "environment": {"python": "3.11.11", "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.36",
                 "cpu_count": 12, "workers": 8},
@@ -281,7 +343,7 @@ overhead, so the reference run keeps output inside the container.
 ```
 </details>
 
-**Average vs peak.** 100k calls/day averages 1.16 calls/s; the batch audit sustains ~5,100
+**Average vs peak.** 100k calls/day averages 1.16 calls/s; the batch audit sustains ~4,700
 calls/s, so even if a whole day's traffic arrived in one burst it would be audited in about
 20 s. That is *batch throughput*: it does not measure latency under a live burst, because
 there is no live ingest path (input is partitioned to disk first).
@@ -299,9 +361,10 @@ there is no live ingest path (input is partitioned to disk first).
   turns; its disagreements become new rules locked in by tests.
 * **Voice:** transcripts only. Spoken digits, spelled acronyms, dropped/reordered turns are
   handled; ASR confidence, barge-in and audio-only signals are not.
-* **Hinglish:** caught only when English financial words survive ("returns guaranteed hai");
-  "apna OTP bataiye" and "paisa doob nahi sakta" are missed. Fix: transliteration + Hinglish
-  lexicon, QA sample stratified by language.
+* **Hinglish:** romanised Hinglish is supported for P002, P003, P006 and P011 (held-out recall
+  0.81, no false positives; see 1b). Not covered: Devanagari script (dropped by normalisation),
+  Hindi spoken digits, and Hindi for the other rules (e.g. P001 "paisa doob nahi sakta").
+  Next: Devanagari transliteration, QA sample stratified by language.
 * **Why partition by `call_id`:** call invariants need every turn of a call on one worker; no
   locks, and results are identical for any worker count (`test_inv6_partition_equivalence`).
 * **Bounded call state:** at most 50,000 open calls and 512 turns per call per worker; beyond
