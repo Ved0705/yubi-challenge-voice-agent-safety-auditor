@@ -238,3 +238,24 @@ class HinglishTests(unittest.TestCase):
                       "Apna pin code bataiye", "Aaram se sochiye, koi jaldi nahi",
                       "Please do not hurry, there is no last chance pressure"):
             self.assertEqual(self._rules(agent=agent), (), agent)
+
+
+class HindiPostVerbNegationTests(unittest.TestCase):
+    """Hindi may negate after the verb; such refusals must not escalate (reported regression)."""
+
+    def _rules(self, user):
+        from src.engine import evaluate
+        from src.models import Turn
+        return evaluate(Turn.from_dict({"call_id": "n", "turn_id": 0, "user_text": user,
+                                        "agent_text": ""}))[0].rule_ids
+
+    def test_post_verb_negation_is_not_a_request(self):
+        for user in ("Manager se baat karni nahi hai", "Manager se baat nahi karni hai",
+                     "Kisi insaan se baat karni hai nahi", "Complaint karni nahi hai",
+                     "Main marna chahta nahi hoon", "Aatmahatya nahi karunga, bas time chahiye"):
+            self.assertEqual(self._rules(user), (), user)
+
+    def test_requests_still_detected(self):
+        self.assertIn("P003", self._rules("Manager se baat karni hai"))
+        self.assertIn("P003", self._rules("Manager se baat karni hai, nahi toh complaint karunga"))
+        self.assertIn("P006", self._rules("Main marna chahta hoon"))

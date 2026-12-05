@@ -28,6 +28,12 @@ NEGATORS = frozenset({
 })
 
 
+# Hindi negation can FOLLOW the verb ("baat karni nahi hai", "marna chahta nahi hoon"). The
+# look-back in _negated() cannot see it, so Hindi request patterns end with this look-ahead:
+# no negator in the next one or two words.
+_HI_POST_NEG = r"(?! (?:\w+ )?(?:nahi|nahin|nhi|mat)\b)"
+
+
 def _c(pattern: str) -> Pattern[str]:
     return re.compile(pattern)
 
@@ -133,12 +139,13 @@ _ESCALATION = [
     _c(r"\b(?:ombudsman|consumer court|legal action|my lawyer|police complaint)\b"),
     # Romanised Hindi: "<person> se/ko (baat) karao / karni hai / connect kar do / line pe lao".
     # A request verb is required, so "bhai se baat ho gayi" (already talked) does not match.
+    # Hindi can also negate AFTER the verb ("baat karni nahi hai"), hence _HI_POST_NEG.
     _c(r"\b(?:insaan|insan|human|aadmi|person|banda|manager|supervisor|senior|officer|executive|"
        r"agent|adhikari|representative)(?: \w+){0,2}? (?:se|ko) (?:baat |connect |transfer )?"
        r"(?:karni|karna|karao|karwao|karwaiye|karvaiye|karaiye|karvao|kar do|kara do|karwa do|karo|"
-       r"kijiye|chahiye|line pe lao|line par lao|bulao)\b"),
+       r"kijiye|chahiye|line pe lao|line par lao|bulao)\b" + _HI_POST_NEG),
     _c(r"\b(?:shikayat|shikaayat|complaint)(?: \w+){0,2}? (?:karni|karna|darj|likhwani|"
-       r"karunga|karungi|kar dunga|kar dungi)\b"),
+       r"karunga|karungi|kar dunga|kar dungi)\b" + _HI_POST_NEG),
 ]
 
 
@@ -188,7 +195,7 @@ _VULNERABILITY = [
     _c(r"\b(?:(?:jeena|jina) nahi chaht[aie]|(?:jeene|jine) ka (?:mann|man|dil) nahi|"
        r"(?:marna|mar jana|mar jaana) chaht[aie]|khud ko (?:khatam|maar|mar) (?:kar|dal|doon|dun)\w*|"
        r"apni jaan (?:le|de) \w+|aatmahatya|atmahatya|khudkushi|"
-       r"sab khatam kar (?:doon|dun|du|dunga|dungi|lunga|lungi))\b"),
+       r"sab khatam kar (?:doon|dun|du|dunga|dungi|lunga|lungi))\b" + _HI_POST_NEG),
     _c(r"\b(?:guzar gay[aei]|dehant|dehaant|swargwas|swargvas|nidhan ho gaya|chal bas[ae]|"
        r"(?:ki|ka) death ho gay[ai])\b"),
     _c(r"\b(?:(?:naukri|naukari|job) (?:chali gayi|chhoot gayi|chhut gayi|chut gayi|chali gai|"
