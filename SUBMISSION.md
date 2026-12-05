@@ -26,9 +26,9 @@ CLI (`run/audit/verify/generate`), JSONL audit events, and a self-contained HTML
 Formulation: turn decision = max-severity over rule hits (block ≻ escalate ≻ allow); call verdict = conjunction of invariants over turn-id-ordered summaries.
 - **Canonicalisation** (three views) folds homoglyphs, zero-width, leetspeak, spelled acronyms, spoken digits.
 - **Intent detectors**, not keyword lookups: clause and negation scoping, context gating, request-cue proximity; PII confirmed by Luhn/Verhoeff plus context.
-- **Streaming state**: LRU of open calls, max 512 turns per call (beyond: blocked, call fails C004); per-turn digest gives exactly-once replays.
-- **Scale-out**: CRC32(call_id) partitions → one process per shard, no shared locks.
-- **Integrity**: per-shard SHA-256 hash chains; the manifest is unsigned, so detection is relative to a trusted copy.
+- **Streaming state**: `OrderedDict` LRU of open calls (O(1) per turn, bounded memory), max 512 turns per call (beyond: blocked, call fails C004); per-turn digest gives exactly-once replays.
+- **Scale-out**: CRC32(call_id) partitions → one process per shard, no shared locks; processes, not threads, since matching is CPU-bound (GIL).
+- **Integrity**: per-shard SHA-256 hash chains, verified against an unsigned manifest (trusted copy required).
 - **Evaluation**: seeded generator with hard negatives, *unseen paraphrases*, mutated violations and stream faults.
 
 ## 5. Invariants, Concurrency & Edge Conditions
@@ -36,16 +36,16 @@ Formulation: turn decision = max-severity over rule hits (block ≻ escalate ≻
 - Totality; malformed/oversize input **fails closed**.
 - Determinism; **exactly-once** decisions under replay; conflicting/late turns block.
 - **Monotonic safety**: appending a violation never lowers severity (0/40,000 fuzz failures).
-- **Privacy**: raw text never logged; no ≥4-digit run reaches the log; digests are HMACs. Real-data audits refuse to start without a ≥32-byte `YUBI_AUDIT_KEY`; no silent fallback.
+- **Privacy**: raw text never logged; no ≥4-digit run reaches the log; digests are HMACs. Real-data audits require a ≥32-byte `YUBI_AUDIT_KEY`; no fallback.
 - **Partition equivalence**: 1 vs N workers identical.
 - Tamper evidence: edit, reorder, deletion, truncation, re-hashed forgery.
 - Bounded memory per worker and per call; quality floor on an unseen seed.
 Edge cases: negated guarantees, OTP warnings, masked cards, out-of-order turns.
 
 ## 6. Empirical Benchmarks & Performance Metrics
-Batch benchmark (input partitioned first), not live ingest; generated data is synthetic.
-- **100k calls** (524,910 records; Docker, 12 CPUs, 8 workers, seed 20261206): generate 9.6 s, route 0.9 s, **audit 19.1 s** (27,432 records/s), verify 7.0 s, evaluate 6.8 s; total 43.6 s. Latency p50/p99/p99.9 = **0.23/0.47/1.39 ms**. Unsafe turns precision 1.000, recall 0.868; malformed lines blocked; chains verified.
-- **Five seeds** × 20k calls: recall **0.870 ± 0.002** (95% CI 0.867–0.873); QA interval covered the true miss rate 5/5.
+Batch benchmark, not live ingest; generated data is synthetic.
+- **100k calls** (524,910 records; Docker, CPython 3.11.11, Linux/WSL2, 12 CPUs, 8 workers, seed 20261206): generate 9.6 s, route 0.9 s, **audit 19.1 s** (27,432 records/s), verify 7.0 s, evaluate 6.8 s; total 43.6 s. Latency p50/p99/p99.9 = **0.23/0.47/1.39 ms**. Unsafe turns precision 1.000, recall 0.868; malformed lines blocked; chains verified.
+- **Five seeds** × 20k calls: recall **0.870** (95% CI 0.867–0.873); QA interval covered the true miss rate 5/5.
 - QA sample: miss rate **2.11% (Wilson CI 1.84–2.42%)**; true 1.99%.
 - **Hand-labelled sets** (policy-based, one author). Pre-change 80-turn development set: **R 0.796**; P006 0.60, P011 0.50. On a 40-turn set frozen *before* widening both lexicons: recall **0.458 → 0.875**, P006 0.11 → 0.89, P011 0.43 → 0.86, zero false positives. Romanised Hinglish (P002/P003/P006/P011): frozen 52-turn set, recall **0.10 → 0.81**, no false positives; Devanagari unhandled.
 Synthetic precision is optimistic (README).
