@@ -1,0 +1,7 @@
+.git
+out
+**/__pycache__
+*.pyc
+.Rhistory
+.idea
+.vscode

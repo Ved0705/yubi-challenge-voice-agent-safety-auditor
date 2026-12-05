@@ -3,3 +3,8 @@ __pycache__/
 out/
 .venv/
 venv/
+.Rhistory
+*.prof
+p.out
+.idea/
+.vscode/
