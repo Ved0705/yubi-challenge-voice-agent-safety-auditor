@@ -1,2 +1,0 @@
-# Runtime and tests use only the Python standard library (CPython 3.11.11 in the
-# pinned Docker image; any CPython >= 3.8 locally). Nothing to install.
