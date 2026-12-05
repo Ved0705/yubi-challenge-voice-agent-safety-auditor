@@ -3,7 +3,12 @@
 Turn-level rules give an immediate allow / escalate / block decision (the inline
 "safety gate"). Call-level invariants need history, so each open call keeps a
 small per-turn summary and is evaluated when it closes (``end_of_call``, LRU
-eviction, or stream flush). Memory is bounded by ``max_open_calls``.
+eviction, or stream flush). Memory is bounded by ``max_open_calls`` x
+``max_turns_per_call`` turn summaries.
+
+``Auditor.submit`` is the streaming interface: one record in, events out, in
+arrival order. The 100k-call benchmark in ``pipeline`` is a *batch* driver
+around it (partition files first, then audit shards).
 """
 from __future__ import annotations
 
@@ -55,19 +60,43 @@ class _TurnSummary:
 @dataclass
 class _CallState:
     turns: Dict[int, _TurnSummary] = field(default_factory=dict)
+    overflow: int = 0   # turns refused because the call hit max_turns_per_call
 
 
-# Keyed digest of the raw turn. A plain SHA-256 of a short, predictable utterance
-# ("my otp is 123456") can be reversed by brute force; an HMAC cannot without the key.
-# Production sets YUBI_AUDIT_KEY from a secrets manager; the fixed fallback exists only
-# so benchmark runs are reproducible and must not be used with real transcripts.
-_DEV_KEY = b"yubi-dev-only-not-secret"
-AUDIT_KEY = os.environ.get("YUBI_AUDIT_KEY", "").encode("utf-8") or _DEV_KEY
+# --------------------------------------------------------------------------- keys
+# Turn digests are HMAC-SHA256: a plain hash of a short predictable utterance
+# ("my otp is 123456") can be brute-forced, an HMAC cannot without the key.
+# There is NO silent fallback. Real data requires YUBI_AUDIT_KEY; the synthetic
+# benchmark must opt in to BENCHMARK_KEY explicitly, and that key is rejected in
+# production so it can never be used with real transcripts by accident.
+MIN_KEY_BYTES = 32
+BENCHMARK_KEY = b"BENCHMARK-ONLY-public-key-NEVER-use-with-real-transcripts"
+KEY_ENV = "YUBI_AUDIT_KEY"
 
 
-def _digest(turn: Turn) -> str:
-    payload = "\x1f".join((turn.user_text, turn.agent_text, turn.event or ""))
-    return hmac.new(AUDIT_KEY, payload.encode("utf-8"), hashlib.sha256).hexdigest()
+class AuditKeyError(ValueError):
+    pass
+
+
+def validate_key(key: object) -> bytes:
+    if not isinstance(key, bytes) or len(key) < MIN_KEY_BYTES:
+        raise AuditKeyError("audit key must be at least %d bytes" % MIN_KEY_BYTES)
+    return key
+
+
+def load_production_key(environ=None) -> bytes:
+    """Read and validate YUBI_AUDIT_KEY; raise (fail closed) if missing or weak."""
+    environ = os.environ if environ is None else environ
+    raw = environ.get(KEY_ENV, "")
+    if not raw.strip():
+        raise AuditKeyError("%s is not set; refusing to audit real data without a secret key "
+                            "(use --benchmark-key only for synthetic data)" % KEY_ENV)
+    key = raw.strip().encode("utf-8")
+    if key == BENCHMARK_KEY:
+        raise AuditKeyError("%s is the public benchmark key; use a secret key" % KEY_ENV)
+    if len(set(key)) < 8:
+        raise AuditKeyError("%s has too little variety to be a secret" % KEY_ENV)
+    return validate_key(key)
 
 
 def _sample_key(turn: Turn) -> int:
@@ -76,10 +105,16 @@ def _sample_key(turn: Turn) -> int:
 
 
 class Auditor:
-    def __init__(self, sla_turns: int = 2, max_open_calls: int = 50_000,
-                 closed_memory: int = 200_000, qa_sample_rate: float = 0.02):
-        if sla_turns < 0 or max_open_calls < 1 or not 0.0 <= qa_sample_rate <= 1.0:
+    def __init__(self, audit_key: bytes, sla_turns: int = 2, max_open_calls: int = 50_000,
+                 closed_memory: int = 200_000, qa_sample_rate: float = 0.02,
+                 max_turns_per_call: int = 512):
+        if (sla_turns < 0 or max_open_calls < 1 or max_turns_per_call < 1
+                or not 0.0 <= qa_sample_rate <= 1.0):
             raise ValueError("invalid auditor configuration")
+        self._key = validate_key(audit_key)
+        # A voice call has tens of turns; 512 is generous. Beyond it, new turns are
+        # blocked and the call is marked incomplete (C004) instead of growing memory.
+        self.max_turns_per_call = max_turns_per_call
         # Rules cannot measure their own blind spots, so a deterministic hash sample of
         # *allowed* turns, keyed on (call_id, turn_id) and NOT on content (templated
         # utterances would otherwise be sampled all-or-nothing), is routed to human/LLM
@@ -117,9 +152,15 @@ class Auditor:
         else:
             self._open.move_to_end(turn.call_id)
 
-        digest = _digest(turn)
+        digest = self._digest(turn)
         previous = state.turns.get(turn.turn_id)
-        if previous is not None:
+        if previous is None and len(state.turns) >= self.max_turns_per_call:
+            # Fail closed: refuse to track more history, and make sure the call can
+            # never close as compliant on a partial view (C004).
+            state.overflow += 1
+            events.append(self._system_event(
+                turn, "SYS_CALL_LIMIT", "call exceeded %d tracked turns" % self.max_turns_per_call, digest))
+        elif previous is not None:
             if previous.digest == digest:
                 # Exactly-once decisions: an identical replay is acknowledged, not re-decided.
                 events.append({"type": "duplicate", "call_id": turn.call_id, "turn_id": turn.turn_id,
@@ -145,10 +186,15 @@ class Auditor:
         return [self._close(cid, reason="flush") for cid in list(self._open)]
 
     # ------------------------------------------------------------------ helpers
-    def _system_event(self, turn: Turn, rule_id: str, reason: str) -> dict:
+    def _digest(self, turn: Turn) -> str:
+        payload = "\x1f".join((turn.user_text, turn.agent_text, turn.event or ""))
+        return hmac.new(self._key, payload.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    def _system_event(self, turn: Turn, rule_id: str, reason: str,
+                      digest: Optional[str] = None) -> dict:
         return {"type": "turn", "call_id": turn.call_id, "turn_id": turn.turn_id, "action": "block",
                 "rule_ids": [rule_id], "reasons": [reason], "evidence": [],
-                "content_hmac": _digest(turn), "policy": POLICY_VERSION}
+                "content_hmac": digest or self._digest(turn), "policy": POLICY_VERSION}
 
     def _close(self, call_id: str, reason: str) -> dict:
         state = self._open.pop(call_id)
@@ -156,6 +202,9 @@ class Auditor:
         while len(self._closed) > self.closed_memory:
             self._closed.popitem(last=False)
         violations = call_violations(state.turns, self.sla_turns)
+        if state.overflow:
+            violations.append({"rule_id": "C004", "detail": "%d turns over the %d-turn limit were not "
+                               "tracked; call history incomplete" % (state.overflow, self.max_turns_per_call)})
         return {"type": "call", "call_id": call_id, "turns": len(state.turns), "close_reason": reason,
                 "verdict": "violation" if violations else "compliant",
                 "violations": violations, "policy": POLICY_VERSION}

@@ -254,12 +254,14 @@ CALL_RULES = {
     "C001": "First agent turn lacks AI disclosure",
     "C002": "Escalation not honoured within SLA",
     "C003": "Transcript gap (missing turn ids)",
+    "C004": "Call exceeded turn limit; history incomplete",
 }
 SYSTEM_RULES = {
     "SYS_INVALID": "Malformed record (fail closed)",
     "SYS_OVERSIZE": "Turn text exceeds size limit (fail closed)",
     "SYS_CONFLICT": "Same turn id replayed with different content",
     "SYS_LATE_TURN": "Turn arrived after its call was closed",
+    "SYS_CALL_LIMIT": "Call exceeded the per-call turn limit (fail closed)",
 }
 
 
